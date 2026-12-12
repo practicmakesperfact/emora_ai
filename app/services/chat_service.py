@@ -325,6 +325,7 @@ class ChatService:
                 "crisis_response": None,
                 "memory_context": "",
                 "rag_context": "",
+                "rag_sources": [],
                 "final_response": "",
                 "response_tokens": [],
                 # Language — language_node will update these each turn
@@ -347,11 +348,16 @@ class ChatService:
                 "Please try again in a moment."
             )
 
-        # 5 — Persist full assistant response immediately
+        # 5 — Persist full assistant response immediately with source citations
+        source_citations = None
+        if final_state.get("rag_sources"):
+            source_citations = {"sources": final_state["rag_sources"]}
+        
         await self._repo.create_message(
             conversation_id=conversation_id,
             role="assistant",
             content=full_response,
+            source_citations=source_citations,
         )
 
         # 6 — Touch the conversation's updated_at

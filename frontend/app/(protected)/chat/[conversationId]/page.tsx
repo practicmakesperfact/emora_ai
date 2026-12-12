@@ -644,9 +644,13 @@ function MessageBubble({ message }: { message: Message }) {
             <ul className="space-y-1">
               {citations.sources.map((src, i) => (
                 <li key={i} className="text-xs text-indigo-600">
-                  {src.title || src.source || 'Resource'}
-                  {src.source && src.title && (
-                    <span className="text-indigo-400"> · {src.source}</span>
+                  {src.title && src.source ? (
+                    <>
+                      {src.title}
+                      <span className="text-indigo-400"> · {src.source}</span>
+                    </>
+                  ) : (
+                    src.title || src.source || 'Resource'
                   )}
                 </li>
               ))}

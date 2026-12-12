@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # ─── ChromaDB ────────────────────────────────────────────────
     CHROMA_PERSIST_DIR: str = "./data/chroma"
 
+    # ─── RAG (Retrieval-Augmented Generation) ─────────────────────
+    RAG_RELEVANCE_THRESHOLD: float = 0.3
+
     # ─── File Storage ─────────────────────────────────────────────
     UPLOAD_DIR: str = "./data/uploads"
     MAX_FILE_SIZE_MB: int = 50

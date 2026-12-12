@@ -69,6 +69,7 @@ async def run_workflow(
         "crisis_response": None,
         "memory_context": "",
         "rag_context": "",
+        "rag_sources": [],
         "final_response": "",
         "response_tokens": [],
         # Language tracking — updated by language_node each turn
