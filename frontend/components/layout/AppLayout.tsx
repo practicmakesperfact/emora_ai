@@ -179,50 +179,16 @@ function TopBar({
         <span className="md:hidden font-semibold text-slate-800 text-sm">Emora</span>
       </div>
 
-      {/* Right: Language switcher + Get help now */}
+      {/* Right: Get help now */}
       <div className="flex items-center gap-2">
-        {/* Language segmented toggle */}
-        <div
-          className="flex items-center rounded-lg border border-slate-200 overflow-hidden text-xs font-semibold"
-          role="group"
-          aria-label={t('Language switcher', 'ቋንቋ ቀያሪ')}
-        >
-          <button
-            onClick={() => setLang('en')}
-            className={cn(
-              'px-3 py-1.5 min-w-[44px] min-h-[36px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400',
-              lang === 'en'
-                ? 'bg-indigo-600 text-white'
-                : 'bg-white text-slate-500 hover:bg-slate-50'
-            )}
-            aria-pressed={lang === 'en'}
-            aria-label="Switch to English"
-          >
-            EN
-          </button>
-          <button
-            onClick={() => setLang('am')}
-            className={cn(
-              'px-3 py-1.5 min-w-[44px] min-h-[36px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400 lang-am',
-              lang === 'am'
-                ? 'bg-indigo-600 text-white'
-                : 'bg-white text-slate-500 hover:bg-slate-50'
-            )}
-            aria-pressed={lang === 'am'}
-            aria-label="Switch to Amharic / አማርኛ ቀይር"
-          >
-            አማ
-          </button>
-        </div>
-
         {/* Get help now — always visible, red-tinted */}
         <Link
           href={ROUTES.SUPPORT}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-100 text-xs font-semibold hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 transition-colors min-h-[36px] whitespace-nowrap"
-          aria-label={t('Get help now — crisis support', 'አሁን እርዳታ ያግኙ')}
+          aria-label="Get help now — crisis support"
         >
           <PhoneCall className="w-3.5 h-3.5 shrink-0" aria-hidden />
-          <span className="hidden sm:inline">{t('Get help now', 'አሁን ርዳታ')}</span>
+          <span className="hidden sm:inline">Get help now</span>
           <span className="sm:hidden">SOS</span>
         </Link>
       </div>

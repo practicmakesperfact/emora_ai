@@ -22,25 +22,17 @@ JSON Schema:
 }
 """
 
-CRISIS_RESPONSE_HIGH = """በጣም ከባድ ጊዜ ውስጥ እያለፍክ/ሽ እንደሆነ ይሰማኛል፣ እና ይህንን ያካፈልከኝ/ሽኝ በጣም ደስ ብሎኛል።
-ስሜትህ/ሽ እውነተኛ እና ትክክለኛ ነው።
-
-I can hear that you're going through an incredibly difficult time right now,
+CRISIS_RESPONSE_HIGH = """I can hear that you're going through an incredibly difficult time right now,
 and I'm really glad you reached out. Your feelings are real and valid.
-
-ብቻህን/ሽ እንዳልሆንክ/ሽ እወቅ/ቂ። አሁን ማድረግ ያለብህ/ሽ ዋናው ነገር እርዳታ ሊሰጥ ከሚችል ሰው ጋር መገናኘት ነው:
 
 Please know that you are not alone. Right now, the most important thing is to connect with someone
 who can truly help:
 
-🆘 **የአደጋ ጊዜ አገልግሎት / Emergency**: 939 (ፖሊስ / Police) | 907 (አምቡላንስ / Ambulance)
-📞 **የአእምሮ ጤና የስልክ መስመር / Mental Health Helpline**: 8335 (ነፃ፣ 24/7 / Free, 24/7)
-🏥 **አማኑኤል የአእምሮ ጤና ስፔሻላይዝድ ሆስፒታል / Amanuel Mental Specialized Hospital** — Addis Ababa
-🏥 **ጥቁር አንበሳ ስፔሻላይዝድ ሆስፒታል / Tikur Anbessa (Black Lion) Hospital** — Addis Ababa
-🏥 **ቅዱስ ጳውሎስ ሆስፒታል / St. Paul's Hospital Millennium Medical College** — Addis Ababa
-
-እባክህ/ሽ አሁኑኑ ለምትተማመንበት/ቢው ሰው ወይም ከላይ ለተዘረዘሩት አገልግሎቶች ደውል/ደውዪ።
-ለደህንነትህ/ሽ እና ለጤንነትህ/ሽ ያስባል።
+🆘 **Emergency Services**: 939 (Police) | 907 (Ambulance)
+📞 **Mental Health Helpline**: 8335 (Free, 24/7)
+🏥 **Amanuel Mental Specialized Hospital** — Addis Ababa
+🏥 **Tikur Anbessa (Black Lion) Hospital** — Addis Ababa
+🏥 **St. Paul's Hospital Millennium Medical College** — Addis Ababa
 
 Please reach out to a trusted friend, family member, or one of these services right now.
 I care about your safety and wellbeing.

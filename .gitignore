@@ -30,6 +30,5 @@ htmlcov/
 Thumbs.db
 
 # Project Documentation (Internal - Do Not Commit)
-correction_prompt.md
-req.md
-prompt.md
+*.md
+!README.md

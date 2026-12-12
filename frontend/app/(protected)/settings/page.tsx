@@ -19,11 +19,9 @@ import { Card } from '@/components/common/Card';
 import { Input } from '@/components/common/Input';
 import { InlineError } from '@/components/common/Feedback';
 import { getErrorMessage } from '@/utils';
-import { LANGUAGES } from '@/constants';
 
-// Local schema for settings (language + timezone only)
+// Local schema for settings (timezone only - language removed)
 const settingsSchema = z.object({
-  preferred_language: z.string().max(10).optional(),
   time_zone: z.string().max(50).optional(),
 });
 type SettingsFormData = z.infer<typeof settingsSchema>;
@@ -59,7 +57,6 @@ export default function SettingsPage() {
   } = useForm<SettingsFormData>({
     resolver: zodResolver(settingsSchema),
     defaultValues: {
-      preferred_language: user?.preferred_language || 'en',
       time_zone: user?.time_zone || 'Africa/Addis_Ababa',
     },
   });
@@ -67,7 +64,6 @@ export default function SettingsPage() {
   const updateMutation = useMutation({
     mutationFn: (data: SettingsFormData) => {
       return usersApi.updateMe({
-        preferred_language: data.preferred_language,
         time_zone: data.time_zone,
       });
     },
@@ -143,30 +139,9 @@ export default function SettingsPage() {
             <div className="space-y-4">
               <h2 className="text-sm font-semibold text-slate-700 border-b border-slate-100 pb-2 flex items-center gap-2">
                 <Globe className="w-4 h-4 text-indigo-500" aria-hidden />
-                Language & Region
+                Region
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="preferred_language"
-                    className="text-sm font-medium text-slate-700"
-                  >
-                    Preferred Language
-                  </label>
-                  <select
-                    id="preferred_language"
-                    aria-label="Select your preferred language for the interface"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400"
-                    {...register('preferred_language')}
-                  >
-                    {LANGUAGES.map((lang) => (
-                      <option key={lang.code} value={lang.code}>
-                        {lang.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
+              <div className="grid grid-cols-1 gap-4">
                 <Input
                   label="Time Zone"
                   type="text"
