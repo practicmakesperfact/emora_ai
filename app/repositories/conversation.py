@@ -117,6 +117,7 @@ class ConversationRepository:
         conversation_id: int,
         role: str,
         content: str,
+        client_message_id: Optional[str] = None,
         sentiment: Optional[str] = None,
         intent: Optional[str] = None,
         source_citations: Optional[dict] = None,
@@ -127,6 +128,7 @@ class ConversationRepository:
             conversation_id=conversation_id,
             role=role,
             content=content,
+            client_message_id=client_message_id,
             sentiment=sentiment,
             intent=intent,
             source_citations=source_citations,
@@ -140,8 +142,52 @@ class ConversationRepository:
             message_id=message.id,
             conversation_id=conversation_id,
             role=role,
+            client_message_id=client_message_id,
         )
         return message
+    
+    async def get_message_by_client_id(
+        self, conversation_id: int, client_message_id: str
+    ) -> Optional[Message]:
+        """
+        Find a message by client_message_id within a conversation.
+        Used for idempotency checks on retry.
+        """
+        result = await self.db.execute(
+            select(Message).where(
+                Message.conversation_id == conversation_id,
+                Message.client_message_id == client_message_id,
+            )
+        )
+        return result.scalar_one_or_none()
+    
+    async def get_assistant_reply_for_user_message(
+        self, user_message_id: int
+    ) -> Optional[Message]:
+        """
+        Get the assistant message that immediately follows a user message.
+        Used to return cached responses on retry.
+        """
+        # Get the user message's timestamp
+        user_msg_result = await self.db.execute(
+            select(Message).where(Message.id == user_message_id)
+        )
+        user_msg = user_msg_result.scalar_one_or_none()
+        if not user_msg:
+            return None
+        
+        # Find the next assistant message in the same conversation
+        result = await self.db.execute(
+            select(Message)
+            .where(
+                Message.conversation_id == user_msg.conversation_id,
+                Message.role == "assistant",
+                Message.created_at > user_msg.created_at,
+            )
+            .order_by(Message.created_at.asc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
 
     async def get_messages_by_conversation(
         self, conversation_id: int, skip: int = 0, limit: int = 100

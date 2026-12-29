@@ -275,17 +275,37 @@ async def send_message(
     async def token_generator():
         """
         Async generator that yields SSE-formatted tokens from the chat service.
+        
+        First yields metadata (limit_reached, sources), then streams text tokens.
         Sends periodic SSE comment heartbeats while the pipeline is running so
         the browser doesn't close the connection during the silent 5-8s processing window.
         """
         import asyncio
         import json
 
+        # Get session status to determine if limit will be reached
+        session_status = await service.get_session_status(
+            conversation_id=conversation_id,
+            user_id=current_user.id
+        )
+        
+        # Check if this message will hit the limit (after it's saved)
+        # User message is saved before stream_response runs, so current count already includes it
+        limit_will_be_reached = session_status.is_limit_reached
+
+        # Send metadata event FIRST (before any tokens)
+        metadata = {
+            "limit_reached": limit_will_be_reached,
+            "sources": []  # Will be populated after workflow completes
+        }
+        yield f"data: {json.dumps({'metadata': metadata})}\n\n"
+
         # Run the agentic pipeline in the background, collect tokens as they come
         stream = service.stream_response(
             conversation_id=conversation_id,
             user_id=current_user.id,
             user_message=payload.content,
+            client_message_id=payload.client_message_id,
             preferred_language=payload.preferred_language,
         )
 
@@ -316,6 +336,27 @@ async def send_message(
                     yield ": heartbeat\n\n"
         finally:
             producer_task.cancel()
+
+        # After workflow completes, fetch the latest message to get sources
+        messages = await service.get_messages(
+            conversation_id=conversation_id,
+            user_id=current_user.id,
+            skip=0,
+            limit=1,
+        )
+        
+        final_sources = []
+        if messages:
+            latest_msg = messages[0]
+            if latest_msg.source_citations and isinstance(latest_msg.source_citations, dict):
+                final_sources = latest_msg.source_citations.get("sources", [])
+        
+        # Send final metadata with sources
+        final_metadata = {
+            "limit_reached": limit_will_be_reached,
+            "sources": final_sources
+        }
+        yield f"data: {json.dumps({'metadata': final_metadata})}\n\n"
 
         # Signal stream end (both JSON and legacy string for total compatibility)
         yield 'data: {"done": true}\n\n'

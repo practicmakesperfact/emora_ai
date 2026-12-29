@@ -60,8 +60,11 @@ class Settings(BaseSettings):
     # Max user messages allowed per single conversation session.
     # Prevents unhealthy emotional over-dependence on the AI.
     SESSION_MAX_MESSAGES: int = 50
-    # Max session duration in minutes from first message.
+    # Max session duration in minutes from start of current active segment.
+    # A segment starts after a gap of SESSION_SEGMENT_GAP_MINUTES or more.
     SESSION_MAX_DURATION_MINUTES: int = 60
+    # Inactivity gap in minutes that starts a new segment (resets timer).
+    SESSION_SEGMENT_GAP_MINUTES: int = 30
     # Soft daily message cap shown as a transparency indicator on the frontend.
     # This is NOT enforced server-side — it is informational only.
     SESSION_DAILY_SOFT_LIMIT: int = 100

@@ -25,7 +25,7 @@ L2, which makes the app's "similarity = 1 - distance" score wrong and can make
 every result fall under RELEVANCE_THRESHOLD. An EMPTY collection is recreated
 with cosine automatically; a non-empty one needs --wipe.
 """
-import argparse, csv, json, sys
+import argparse, collections, csv, io, json, re, sys
 from pathlib import Path
 
 FALLBACK_COLLECTION = "emora_knowledge_base"
@@ -36,9 +36,18 @@ def load(chunks_path: Path, review_path: Path):
     chunks = [json.loads(l) for l in open(chunks_path, encoding="utf-8")]
     review = {}
     if review_path.exists():
-        with open(review_path, newline="", encoding="utf-8-sig") as f:
-            for row in csv.DictReader(f):
-                review[row["id"]] = row
+        raw = review_path.read_bytes()
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            # Saved from Excel as plain "CSV (Comma delimited)" -> Windows encoding.
+            # Read it anyway, but warn: re-save as "CSV UTF-8" to protect lay_text.
+            text = raw.decode("cp1252", errors="replace")
+            print("WARNING: review.csv is not UTF-8 (Excel plain CSV). Read as Windows-1252.\n"
+                  "         Re-save it as 'CSV UTF-8 (Comma-delimited)' to avoid damaged text.")
+        import io
+        for row in csv.DictReader(io.StringIO(text, newline="")):
+            review[row["id"]] = row
     keep, skipped = [], {"excluded": 0, "not_approved": 0}
     for c in chunks:
         if c["exclude_reason"]:
@@ -53,6 +62,78 @@ def load(chunks_path: Path, review_path: Path):
         c["rewritten_by_counselor"] = bool(lay)
         keep.append(c)
     return keep, skipped
+
+
+# ------------------------------------------------- cleaning + topic labels ---
+# Page ranges of the five skills in "Doing What Matters in Times of Stress".
+# (first_page, last_page, topic title, plain description used to help retrieval)
+DWM_TOPICS = [
+    (16, 54,  "Grounding yourself",
+     "calming down when stressed, anxious or panicking: slow breathing, noticing your body and surroundings"),
+    (55, 81,  "Unhooking from difficult thoughts and feelings",
+     "dealing with worrying, self-critical or repeating thoughts, guilt and strong feelings"),
+    (82, 99,  "Acting on your values",
+     "doing meaningful actions when feeling low, stuck or unmotivated"),
+    (100, 107, "Being kind",
+     "kindness to yourself and others, coping with self-criticism"),
+    (108, 123, "Making room for difficult feelings",
+     "accepting and making space for painful emotions instead of fighting them"),
+    (124, 999, "Summary of the five skills",
+     "a quick reminder of grounding, unhooking, values, kindness and making room"),
+]
+MODULE_TITLES = {
+    "ECP": "Essential care and communication", "DEP": "Depression",
+    "CMH": "Child and adolescent mental health", "SUI": "Self-harm and suicide",
+    "OTH": "Other significant mental health complaints",
+}
+RUNNING_HEADER = re.compile(
+    r"\bPart \d:?\s+(?:GROUNDING|UNHOOKING|ACTING ON YOUR VALUES|BEING KIND|MAKING ROOM)\b")
+UPPER_RUN = re.compile(r"(?:\b[A-Z][A-Z’']{0,12}\b\s+){2,}\b[A-Z][A-Z’']{0,12}\b")
+
+
+def start_page(c):
+    m = re.match(r"\d+", str(c["pages"]))
+    return int(m.group(0)) if m else 0
+
+
+def enrich(keep):
+    """1) remove repeated page headers and garbled illustration text (self-help guide only)
+       2) put a short topic label in front of every chunk."""
+    dwm = [c for c in keep if c["source_id"] == "dwm" and not c["rewritten_by_counselor"]]
+    body = " ".join(c["final_text"] for c in dwm)
+    vocab = set(w.lower() for w in re.findall(r"\b[a-z]{2,}\b", body))
+
+    def bad(tok):
+        if tok in ("I", "A"):
+            return False
+        return len(tok) == 1 or tok.lower().replace("’", "'") not in vocab
+
+    def drop_garble(m):
+        toks = m.group(0).split()
+        n = sum(bad(t) for t in toks)
+        return " " if (n >= 2 and n / len(toks) >= 0.5) else m.group(0)
+
+    removed = 0
+    for c in keep:
+        text = c["final_text"]
+        if c["source_id"] == "dwm" and not c["rewritten_by_counselor"]:
+            before = len(text)
+            text = RUNNING_HEADER.sub(" ", text)
+            text = UPPER_RUN.sub(drop_garble, text)
+            text = re.sub(r"\s+", " ", text).strip()
+            removed += before - len(text)
+        if c["source_id"] == "dwm":
+            sp = start_page(c)
+            title, desc = next(((t, d) for a, b, t, d in DWM_TOPICS if a <= sp <= b),
+                               ("Self-help skills", "coping with stress"))
+            c["topic_title"] = title
+            head = f"[Topic: {title} - {desc}]"
+        else:
+            title = MODULE_TITLES.get(c["topic"], c["topic"])
+            c["topic_title"] = title
+            head = f"[Topic: {title}]"
+        c["final_text"] = head + "\n" + text
+    return removed
 
 
 def build_records(keep):
@@ -72,7 +153,7 @@ def build_records(keep):
             "chunk_index": n,
             "origin": "seed",                                  # lets us refresh without touching admin uploads
             "category": c["category"],
-            "topic": c["topic"],
+            "topic": c.get("topic_title", c["topic"]),
             "audience": c["audience"],
             "year": int(c["year"]),
             "license": c["license"],
@@ -168,6 +249,7 @@ def main():
         return
 
     keep, skipped = load(Path(a.chunks), Path(a.review))
+    removed_chars = enrich(keep)
     print(f"Will load: {len(keep)} chunks")
     print(f"Skipped  : {skipped['excluded']} auto-excluded, "
           f"{skipped['not_approved']} not approved yet")
@@ -177,6 +259,8 @@ def main():
         by[k] = by.get(k, 0) + 1
     for k, v in sorted(by.items()):
         print(f"   {k[0]:14s} category={k[1]:17s} {v}")
+    print(f"Cleaning removed {removed_chars} characters of page headers / garbled captions "
+          f"and added topic labels")
     if any(c["category"] == "crisis_reference" for c in keep):
         print("\nNOTE: 'crisis_reference' chunks are loaded but the app's search() must filter"
               "\n      them out (see the prompt for rag_service.py). Approve them only if"

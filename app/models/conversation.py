@@ -26,6 +26,7 @@ class Message(Base):
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False) # "user", "assistant", "system"
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    client_message_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, index=True) # UUID from client for idempotency
     sentiment: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     intent: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     source_citations: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True) # {"sources": [{"title": "...", "page": 1}]}

@@ -32,3 +32,5 @@ Thumbs.db
 # Project Documentation (Internal - Do Not Commit)
 *.md
 !README.md
+#sql
+*.sql
