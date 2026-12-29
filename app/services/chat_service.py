@@ -432,6 +432,15 @@ class ChatService:
         if not limit_reached and final_state.get("rag_sources"):
             source_citations = {"sources": final_state["rag_sources"]}
         
+        # Debug log: check if sources are present
+        logger.debug(
+            "Saving assistant message",
+            conversation_id=conversation_id,
+            rag_sources_count=len(final_state.get("rag_sources", [])),
+            state_keys=list(final_state.keys()),
+            has_source_citations=source_citations is not None,
+        )
+        
         await self._repo.create_message(
             conversation_id=conversation_id,
             role="assistant",

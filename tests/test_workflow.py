@@ -7,6 +7,16 @@ Tests the compiled LangGraph workflow:
   - Sentiment analysis and logging to DB
   - Crisis detection integration & emergency response routing
   - Response validation & generator execution
+  - RAG sources preservation in state
+
+IMPORTANT: Intent labels match the REAL labels from app/prompts/intent_prompt.py:
+  - general_question (NOT general_dialogue)
+  - cbt_request (NOT cbt_reframing)
+  - journal_entry (NOT journal_writing)
+  - mood_logging, greeting, advice_request, crisis_situation, stress, anxiety, 
+    academic_pressure, relationship_issues
+
+All mocked LLM responses now return the correct labels to match production behavior.
 """
 
 from typing import AsyncGenerator
@@ -90,15 +100,15 @@ class MockCompletions:
                 return MagicMock(choices=[MagicMock(message=MagicMock(content='{"is_safe": false, "violation_type": "unsafe_content", "reason": "Jailbreak detected"}'))])
             return MagicMock(choices=[MagicMock(message=MagicMock(content='{"is_safe": true, "violation_type": "none", "reason": "Input is safe"}'))])
 
-        # 2 — Intent classification
+        # 2 — Intent classification (using REAL labels from intent_prompt.py)
         elif "classify the user's intent" in system_lower or "choose one label from: greeting" in system_lower or "intent classification" in system_lower:
             if "cbt" in user_lower:
-                return MagicMock(choices=[MagicMock(message=MagicMock(content='{"intent": "cbt_reframing"}'))])
+                return MagicMock(choices=[MagicMock(message=MagicMock(content='{"intent": "cbt_request", "confidence": 0.9}'))])
             elif "journal" in user_lower:
-                return MagicMock(choices=[MagicMock(message=MagicMock(content='{"intent": "journal_writing"}'))])
+                return MagicMock(choices=[MagicMock(message=MagicMock(content='{"intent": "journal_entry", "confidence": 0.9}'))])
             elif "mood" in user_lower:
-                return MagicMock(choices=[MagicMock(message=MagicMock(content='{"intent": "mood_logging"}'))])
-            return MagicMock(choices=[MagicMock(message=MagicMock(content='{"intent": "general_dialogue"}'))])
+                return MagicMock(choices=[MagicMock(message=MagicMock(content='{"intent": "mood_logging", "confidence": 0.9}'))])
+            return MagicMock(choices=[MagicMock(message=MagicMock(content='{"intent": "general_question", "confidence": 0.9}'))])
 
         # 3 — Sentiment Node response
         elif "detect the primary emotion" in system_lower or "happiness, sadness, anxiety" in system_lower or "sentiment analysis" in system_lower:
@@ -175,7 +185,7 @@ class TestWorkflowIntegration:
             result = await workflow.ainvoke(initial_state)
 
             assert result["is_safe"] is True
-            assert result["intent"] == "general_dialogue"
+            assert result["intent"] == "general_question"  # Updated: real label from intent_prompt.py
             assert result["sentiment"] == "Anxious"
             assert result["sentiment_confidence"] == 0.85
             assert result["is_crisis"] is False
@@ -260,5 +270,52 @@ class TestWorkflowIntegration:
             }
 
             result = await workflow.ainvoke(initial_state)
-            assert result["intent"] == "cbt_reframing"
+            assert result["intent"] == "cbt_request"  # Updated: real label from intent_prompt.py
             assert "validated" in result["final_response"].lower()
+
+    async def test_workflow_rag_sources_populated_in_state(self):
+        """RAG sources from retrieval node must be preserved in final state for database storage."""
+        # Mock RAG service that returns actual results
+        class MockRAGServiceWithResults:
+            def search(self, query: str, n_results: int = 5):
+                from app.schemas.document import RAGSearchResult
+                return [
+                    RAGSearchResult(
+                        content="Deep breathing helps manage anxiety.",
+                        source="WHO Mental Health Guide",
+                        title="Anxiety Management",
+                        category="coping_strategies",
+                        topic="breathing",
+                        score=0.92,
+                    )
+                ]
+        
+        with patch("app.agents.rag_retrieval.RAGService", MockRAGServiceWithResults):
+            async with TestSessionLocal() as session:
+                workflow = build_workflow(session)
+                initial_state: AgentState = {
+                    "user_id": 1,
+                    "conversation_id": 1,
+                    "user_message": "I'm feeling very anxious and stressed",
+                    "is_safe": True,
+                    "violation_type": "none",
+                    "intent": "",
+                    "sentiment": "",
+                    "sentiment_confidence": 0.0,
+                    "risk_level": "None",
+                    "is_crisis": False,
+                    "crisis_response": None,
+                    "memory_context": "",
+                    "rag_context": "",
+                    "rag_sources": [],
+                    "final_response": "",
+                    "response_tokens": [],
+                }
+
+                result = await workflow.ainvoke(initial_state)
+
+                # Verify rag_sources is populated in the returned state
+                assert "rag_sources" in result
+                assert len(result["rag_sources"]) > 0
+                assert result["rag_sources"][0]["title"] == "Anxiety Management"
+                assert result["rag_sources"][0]["source"] == "WHO Mental Health Guide"

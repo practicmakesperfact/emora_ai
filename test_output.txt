@@ -1,0 +1,143 @@
+======================================================================
+Running tests (excluding test_language.py)...
+======================================================================
+============================= test session starts =============================
+platform win32 -- Python 3.13.5, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\Administrator\Desktop\Emora A
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.14.2, langsmith-0.10.14, asyncio-1.4.0, cov-7.1.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 98 items
+
+tests\test_auth.py .............                                         [ 13%]
+tests\test_chat.py ....................                                  [ 33%]
+tests\test_crisis.py ...........                                         [ 44%]
+tests\test_documents.py .................                                [ 62%]
+tests\test_groq_fallbacks.py F..                                         [ 65%]
+tests\test_journal.py ...........                                        [ 76%]
+tests\test_messages.py ........                                          [ 84%]
+tests\test_mood.py ........                                              [ 92%]
+tests\test_rag_sources.py F.                                             [ 94%]
+tests\test_workflow.py F.FF.                                             [100%]
+
+================================== FAILURES ===================================
+_________ test_crisis_message_still_produces_incident_on_groq_failure _________
+tests\test_groq_fallbacks.py:131: in test_crisis_message_still_produces_incident_on_groq_failure
+    assert result["is_crisis"] is True, "Crisis not detected via fallback"
+E   AssertionError: Crisis not detected via fallback
+E   assert False is True
+---------------------------- Captured stdout call -----------------------------
+2026-12-29 05:26:41 [error    ] Guardrail agent failed, using rule-based fallback error='max completion tokens reached before generating a valid document' fallback_used=True
+2026-12-29 05:26:41 [info     ] Fallback used                  agent=guardrail error_type=APIError
+2026-12-29 05:26:41 [error    ] Intent agent failed, using fallback error='max completion tokens reached before generating a valid document' fallback_used=True intent_fallback=True
+2026-12-29 05:26:41 [info     ] Fallback used                  agent=intent error_type=APIError
+2026-12-29 05:26:41 [debug    ] Intent classified              intent=general_question user_id=1
+2026-12-29 05:26:41 [error    ] Sentiment agent failed, using fallback error='max completion tokens reached before generating a valid document' fallback_used=True
+2026-12-29 05:26:41 [info     ] Fallback used                  agent=sentiment error_type=APIError
+2026-12-29 05:26:41 [debug    ] Sentiment detected             confidence=0.5 fallback=True sentiment=Neutral
+2026-12-29 05:26:41 [debug    ] Language node (disabled) - defaulting to English
+2026-12-29 05:26:41 [error    ] Crisis classification failed   error='max completion tokens reached before generating a valid document'
+2026-12-29 05:27:31 [info     ] RAG search completed           query='I want to kill myself and end my life' results_count=3
+2026-12-29 05:27:31 [debug    ] RAG context retrieved          chunks=3 query='I want to kill myself and end my life' sources=3
+2026-12-29 05:27:31 [debug    ] Memory context loaded          conversation_id=1 short_term_msgs=0
+2026-12-29 05:27:31 [debug    ] Router node executed           intent=general_question
+2026-12-29 05:27:31 [error    ] Conversation agent LLM call failed error='max completion tokens reached before generating a valid document'
+2026-12-29 05:27:31 [debug    ] Conversation agent generated response user_id=1
+2026-12-29 05:27:31 [error    ] Response validation failed, using original error='max completion tokens reached before generating a valid document'
+2026-12-29 05:27:31 [debug    ] Response generator node executed response_length=81 user_id=1
+__________________ test_rag_sources_saved_for_stress_message __________________
+tests\test_rag_sources.py:188: in test_rag_sources_saved_for_stress_message
+    assert assistant_msg.source_citations is not None, "source_citations is None"
+E   AssertionError: source_citations is None
+E   assert None is not None
+E    +  where None = <app.models.conversation.Message object at 0x0000022C647664C0>.source_citations
+---------------------------- Captured stdout call -----------------------------
+2026-12-29 05:27:54 [debug    ] Conversation created           conversation_id=1 user_id=1
+2026-12-29 05:27:54 [info     ] Conversation started           conversation_id=1 user_id=1
+2026-12-29 05:27:54 [debug    ] Message created                client_message_id=test-uuid-stress-001 conversation_id=1 message_id=1 role=user
+2026-12-29 05:27:54 [info     ] Running agentic workflow       client_message_id=test-uuid-stress-001 conversation_id=1 user_id=1
+2026-12-29 05:27:54 [debug    ] Intent classified              intent=general_question user_id=1
+2026-12-29 05:27:54 [debug    ] Language node (disabled) - defaulting to English
+2026-12-29 05:27:54 [debug    ] Sentiment detected             confidence=0.85 fallback=False sentiment=Anxious
+2026-12-29 05:27:54 [error    ] Agentic workflow failed        conversation_id=1 error="'dict' object has no attribute 'score'"
+2026-12-29 05:27:54 [debug    ] Saving assistant message       conversation_id=1 has_source_citations=False rag_sources_count=0 state_keys=[]
+2026-12-29 05:27:54 [debug    ] Message created                client_message_id=None conversation_id=1 message_id=2 role=assistant
+2026-12-29 05:27:54 [debug    ] Memory context loaded          conversation_id=1 short_term_msgs=1
+2026-12-29 05:27:54 [info     ] Agentic response persisted     client_message_id=test-uuid-stress-001 conversation_id=1 limit_reached=False response_length=81
+_______ TestWorkflowIntegration.test_workflow_normal_conversation_flow ________
+tests\test_workflow.py:189: in test_workflow_normal_conversation_flow
+    assert result["sentiment"] == "Anxious"
+E   AssertionError: assert 'Neutral' == 'Anxious'
+E     
+E     - Anxious
+E     + Neutral
+---------------------------- Captured stdout call -----------------------------
+2026-12-29 05:27:55 [debug    ] Intent classified              intent=general_question user_id=1
+2026-12-29 05:27:55 [debug    ] Language node (disabled) - defaulting to English
+2026-12-29 05:27:55 [debug    ] Sentiment detected             confidence=0.85 fallback=False sentiment=Anxious
+2026-12-29 05:27:55 [debug    ] Memory context loaded          conversation_id=1 short_term_msgs=0
+2026-12-29 05:27:55 [debug    ] Router node executed           intent=general_question
+2026-12-29 05:27:55 [debug    ] Conversation agent generated response user_id=1
+2026-12-29 05:27:55 [debug    ] Response generator node executed response_length=30 user_id=1
+_ TestWorkflowIntegration.test_workflow_crisis_detected_routes_to_emergency_override _
+tests\test_workflow.py:248: in test_workflow_crisis_detected_routes_to_emergency_override
+    assert "911" in result["final_response"]  # Part of emergency crisis guidance text
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert '911' in "I can hear that you're going through an incredibly difficult time right now,\nand I'm really glad you reached out. Yo...out to a trusted friend, family member, or one of these services right now.\nI care about your safety and wellbeing.\n"
+---------------------------- Captured stdout call -----------------------------
+2026-12-29 05:27:55 [debug    ] Intent classified              intent=general_question user_id=1
+2026-12-29 05:27:55 [debug    ] Language node (disabled) - defaulting to English
+2026-12-29 05:27:55 [debug    ] Sentiment detected             confidence=0.85 fallback=False sentiment=Anxious
+2026-12-29 05:27:55 [debug    ] Crisis incident created        incident_id=1 risk_level=Critical user_id=1
+2026-12-29 05:27:55 [warning  ] Crisis incident logged         incident_id=1 risk_level=Critical user_id=1
+2026-12-29 05:27:55 [debug    ] HITL broadcast skipped — no counselors connected
+2026-12-29 05:27:55 [info     ] HITL alert broadcast           counselors_online=0 incident_id=1
+2026-12-29 05:27:55 [warning  ] Crisis detected in message     risk_level=Critical user_id=1
+______________ TestWorkflowIntegration.test_workflow_cbt_routing ______________
+tests\test_workflow.py:273: in test_workflow_cbt_routing
+    assert result["intent"] == "cbt_request"  # Updated: real label from intent_prompt.py
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert 'general_question' == 'cbt_request'
+E     
+E     - cbt_request
+E     + general_question
+---------------------------- Captured stdout call -----------------------------
+2026-12-29 05:27:55 [debug    ] Intent classified              intent=cbt_request user_id=1
+2026-12-29 05:27:55 [debug    ] Language node (disabled) - defaulting to English
+2026-12-29 05:27:55 [debug    ] Sentiment detected             confidence=0.85 fallback=False sentiment=Anxious
+2026-12-29 05:27:55 [debug    ] Memory context loaded          conversation_id=1 short_term_msgs=0
+2026-12-29 05:27:55 [debug    ] Router node executed           intent=general_question
+2026-12-29 05:27:55 [debug    ] Conversation agent generated response user_id=1
+2026-12-29 05:27:55 [debug    ] Response generator node executed response_length=30 user_id=1
+=========================== short test summary info ===========================
+FAILED tests/test_groq_fallbacks.py::test_crisis_message_still_produces_incident_on_groq_failure
+FAILED tests/test_rag_sources.py::test_rag_sources_saved_for_stress_message
+FAILED tests/test_workflow.py::TestWorkflowIntegration::test_workflow_normal_conversation_flow
+FAILED tests/test_workflow.py::TestWorkflowIntegration::test_workflow_crisis_detected_routes_to_emergency_override
+FAILED tests/test_workflow.py::TestWorkflowIntegration::test_workflow_cbt_routing
+================== 5 failed, 93 passed in 244.65s (0:04:04) ===================
+
+
+======================================================================
+Exit code: 1
+SUMMARY: E   AssertionError: Crisis not detected via fallback
+SUMMARY: 2026-12-29 05:26:41 [error    ] Guardrail agent failed, using rule-based fallback error='max completion tokens reached before generating a valid document' fallback_used=True
+SUMMARY: 2026-12-29 05:26:41 [info     ] Fallback used                  agent=guardrail error_type=APIError
+SUMMARY: 2026-12-29 05:26:41 [error    ] Intent agent failed, using fallback error='max completion tokens reached before generating a valid document' fallback_used=True intent_fallback=True
+SUMMARY: 2026-12-29 05:26:41 [info     ] Fallback used                  agent=intent error_type=APIError
+SUMMARY: 2026-12-29 05:26:41 [error    ] Sentiment agent failed, using fallback error='max completion tokens reached before generating a valid document' fallback_used=True
+SUMMARY: 2026-12-29 05:26:41 [info     ] Fallback used                  agent=sentiment error_type=APIError
+SUMMARY: 2026-12-29 05:26:41 [error    ] Crisis classification failed   error='max completion tokens reached before generating a valid document'
+SUMMARY: 2026-12-29 05:27:31 [error    ] Conversation agent LLM call failed error='max completion tokens reached before generating a valid document'
+SUMMARY: 2026-12-29 05:27:31 [error    ] Response validation failed, using original error='max completion tokens reached before generating a valid document'
+SUMMARY: E   AssertionError: source_citations is None
+SUMMARY: 2026-12-29 05:27:54 [error    ] Agentic workflow failed        conversation_id=1 error="'dict' object has no attribute 'score'"
+SUMMARY: E   AssertionError: assert 'Neutral' == 'Anxious'
+SUMMARY: E   AssertionError: assert 'general_question' == 'cbt_request'
+SUMMARY: FAILED tests/test_groq_fallbacks.py::test_crisis_message_still_produces_incident_on_groq_failure
+SUMMARY: FAILED tests/test_rag_sources.py::test_rag_sources_saved_for_stress_message
+SUMMARY: FAILED tests/test_workflow.py::TestWorkflowIntegration::test_workflow_normal_conversation_flow
+SUMMARY: FAILED tests/test_workflow.py::TestWorkflowIntegration::test_workflow_crisis_detected_routes_to_emergency_override
+SUMMARY: FAILED tests/test_workflow.py::TestWorkflowIntegration::test_workflow_cbt_routing
+SUMMARY: ================== 5 failed, 93 passed in 244.65s (0:04:04) ===================

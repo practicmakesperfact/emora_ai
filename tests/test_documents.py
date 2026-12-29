@@ -231,6 +231,8 @@ class TestRAGSearch:
                 content="Deep breathing reduces cortisol.",
                 source="WHO Mental Health Guide",
                 title="Stress Management",
+                category="coping_strategies",
+                topic="breathing_exercises",
                 score=0.92,
             )
         ]
@@ -286,6 +288,7 @@ class TestRAGServiceUnit:
         from app.schemas.document import RAGSearchResult
 
         service = RAGService.__new__(RAGService)
+        service._available = True  # Set _available flag since __init__ was skipped
 
         mock_collection = MagicMock()
         mock_collection.query.return_value = {
@@ -307,6 +310,8 @@ class TestRAGServiceUnit:
         from app.services.rag_service import RAGService
 
         service = RAGService.__new__(RAGService)
+        service._available = True  # Set _available flag since __init__ was skipped
+        
         mock_collection = MagicMock()
         service._collection = mock_collection
         service._client = MagicMock()
@@ -321,6 +326,48 @@ class TestRAGServiceUnit:
         )
         assert count > 0
         mock_collection.upsert.assert_called_once()
+
+    def test_search_filters_crisis_reference_category(self):
+        """RAGService.search drops results with category='crisis_reference'."""
+        from app.services.rag_service import RAGService
+
+        service = RAGService.__new__(RAGService)
+        service._available = True
+        
+        mock_collection = MagicMock()
+        # Return 3 results: 2 crisis_reference and 1 normal
+        mock_collection.query.return_value = {
+            "documents": [["Crisis doc 1", "Normal doc", "Crisis doc 2"]],
+            "metadatas": [[
+                {"title": "Crisis Resource", "source": "Hotline", "category": "crisis_reference"},
+                {"title": "CBT Guide", "source": "APA", "category": "coping_strategies"},
+                {"title": "Emergency Info", "source": "WHO", "category": "crisis_reference"},
+            ]],
+            "distances": [[0.1, 0.2, 0.15]],
+        }
+        service._collection = mock_collection
+        service._client = MagicMock()
+        service._ef = MagicMock()
+
+        results = service.search("help", n_results=5)
+        
+        # Should only return 1 result (the non-crisis one)
+        assert len(results) == 1
+        assert results[0].title == "CBT Guide"
+        assert results[0].category == "coping_strategies"
+
+    def test_search_returns_empty_when_unavailable(self):
+        """RAGService.search returns [] when _available is False."""
+        from app.services.rag_service import RAGService
+
+        service = RAGService.__new__(RAGService)
+        service._available = False
+        service._collection = None
+        service._client = MagicMock()
+        service._ef = MagicMock()
+
+        results = service.search("any query", n_results=5)
+        assert results == []
 
 
 # ─── Document Service Unit Tests ──────────────────────────────────────────────
