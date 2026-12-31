@@ -5,17 +5,10 @@
 //  - collapsed=true  → icon-only rail with Tooltip on hover
 //  - onClose         → called on mobile when a link is tapped
 //
-// Step Prompt A: ChatGPT-style bottom user menu.
-//  - Top user card REMOVED.
-//  - Separate Profile / Settings / About / Sign-Out links REMOVED.
-//  - Single UserMenuButton at the very bottom opens a popup menu
-//    that rises ABOVE the trigger, containing all four actions.
-//  - Full ARIA keyboard support (menu / menuitem / arrow keys / Esc).
-//  - Collapsed state: avatar-only trigger; popup aligns to sidebar edge.
-//  - Labels are bilingual (EN + AM via useLanguage).
-//  - Works identically in mobile drawer (collapsed=false) and both
-//    protected layouts (UserLayout and CounselorLayout both use AppLayout
-//    → Sidebar, so no code duplication needed).
+// ChatGPT-style bottom user menu:
+//  - Single UserMenuButton at bottom opens a popup menu
+//  - Full ARIA keyboard support (menu / menuitem / arrow keys / Esc)
+//  - Collapsed state: avatar-only trigger
 // ============================================================
 
 'use client';
@@ -25,7 +18,6 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { cn } from '@/utils';
 import { useAuth } from '@/providers/AuthProvider';
-import { useLanguage } from '@/providers/LanguageProvider';
 import { ROUTES, ROLES } from '@/constants';
 import {
   MessageCircle,
@@ -50,76 +42,72 @@ import { ChatHistory } from '@/components/chat/ChatHistory';
 
 interface NavItem {
   href: string;
-  labelEn: string;
-  labelAm: string;
+  label: string;
   icon: React.ReactNode;
   roles?: string[];
 }
 
 const NAV_ITEMS: NavItem[] = [
-  // User navigation - Remove Chat link (now in sidebar history)
+  // User navigation
   {
     href: ROUTES.DASHBOARD,
-    labelEn: 'Dashboard',
-    labelAm: 'ዋና ገጽ',
+    label: 'Dashboard',
     icon: <LayoutDashboard className="w-4 h-4" />,
     roles: [ROLES.USER],
   },
   {
     href: ROUTES.MOOD,
-    labelEn: 'Mood Tracker',
-    labelAm: 'የስሜት ክትትል',
+    label: 'Mood Tracker',
     icon: <Heart className="w-4 h-4" />,
     roles: [ROLES.USER],
   },
   {
     href: ROUTES.JOURNAL,
-    labelEn: 'Journal',
-    labelAm: 'ማስታወሻ',
+    label: 'Journal',
     icon: <BookOpen className="w-4 h-4" />,
     roles: [ROLES.USER],
   },
-  // Counselor navigation — renamed and different icons
+  // Counselor navigation
   {
     href: ROUTES.COUNSELOR_DASHBOARD,
-    labelEn: 'Overview',
-    labelAm: 'አጠቃላይ እይታ',
+    label: 'Overview',
     icon: <Activity className="w-4 h-4" />,
-    roles: [ROLES.COUNSELOR], // Counselor only, removed Admin
+    roles: [ROLES.COUNSELOR],
   },
   {
     href: ROUTES.COUNSELOR_INCIDENTS,
-    labelEn: 'Incidents',
-    labelAm: 'ክስተቶች',
+    label: 'Incidents',
     icon: <Bell className="w-4 h-4" />,
-    roles: [ROLES.COUNSELOR, ROLES.ADMIN],
+    roles: [ROLES.COUNSELOR],
   },
-  // Admin navigation
+  // Admin navigation - Dashboard first
   {
     href: ROUTES.ADMIN_DASHBOARD,
-    labelEn: 'Dashboard',
-    labelAm: 'ዳሽቦርድ',
+    label: 'Dashboard',
     icon: <Shield className="w-4 h-4" />,
     roles: [ROLES.ADMIN],
   },
   {
+    href: ROUTES.COUNSELOR_INCIDENTS,
+    label: 'Incidents',
+    icon: <Bell className="w-4 h-4" />,
+    roles: [ROLES.ADMIN],
+  },
+  {
     href: ROUTES.ADMIN_DOCUMENTS,
-    labelEn: 'Upload Documents',
-    labelAm: 'ሰነዶችን ስቀል',
+    label: 'Upload Documents',
     icon: <FileText className="w-4 h-4" />,
     roles: [ROLES.ADMIN],
   },
   {
     href: ROUTES.ADMIN_KNOWLEDGE_BASE,
-    labelEn: 'Knowledge Base',
-    labelAm: 'የእውቀት ጎተራ',
+    label: 'Knowledge Base',
     icon: <Database className="w-4 h-4" />,
     roles: [ROLES.ADMIN],
   },
   {
     href: ROUTES.ADMIN_USERS,
-    labelEn: 'Users',
-    labelAm: 'ተጠቃሚዎች',
+    label: 'Users',
     icon: <Users className="w-4 h-4" />,
     roles: [ROLES.ADMIN],
   },
@@ -134,19 +122,15 @@ interface SidebarProps {
 // ─── NavTooltip ───────────────────────────────────────────────────────────────
 /** Shows a floating label on the right when the sidebar is collapsed */
 function NavTooltip({
-  labelEn,
-  labelAm,
+  label,
   collapsed,
   children,
 }: {
-  labelEn: string;
-  labelAm: string;
+  label: string;
   collapsed: boolean;
   children: React.ReactNode;
 }) {
   const [show, setShow] = useState(false);
-  const { t } = useLanguage();
-  const label = t(labelEn, labelAm);
   
   if (!collapsed) return <>{children}</>;
   return (
@@ -183,7 +167,6 @@ interface UserMenuButtonProps {
 
 function UserMenuButton({ collapsed, onClose }: UserMenuButtonProps) {
   const { user, logout } = useAuth();
-  const { t } = useLanguage();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -252,19 +235,19 @@ function UserMenuButton({ collapsed, onClose }: UserMenuButtonProps) {
   // ── Menu items (links + sign out) ────────────────────────────────────────
   const menuItems = [
     {
-      label: t('Profile', 'መገለጫ'),
+      label: 'Profile',
       icon: <User className="w-4 h-4" aria-hidden />,
       action: () => router.push(ROUTES.PROFILE),
       danger: false,
     },
     {
-      label: t('Settings', 'ቅንብሮች'),
+      label: 'Settings',
       icon: <Settings className="w-4 h-4" aria-hidden />,
       action: () => router.push(ROUTES.SETTINGS),
       danger: false,
     },
     {
-      label: t('About', 'ስለ ኤሞራ'),
+      label: 'About',
       icon: <Info className="w-4 h-4" aria-hidden />,
       action: () => router.push(ROUTES.ABOUT),
       danger: false,
@@ -278,7 +261,7 @@ function UserMenuButton({ collapsed, onClose }: UserMenuButtonProps) {
         <div
           ref={menuRef}
           role="menu"
-          aria-label={t('User menu', 'የተጠቃሚ ምናሌ')}
+          aria-label="User menu"
           onKeyDown={handleMenuKeyDown}
           className={cn(
             'absolute bottom-full mb-2 z-50',
@@ -307,13 +290,11 @@ function UserMenuButton({ collapsed, onClose }: UserMenuButtonProps) {
           <button
             role="menuitem"
             tabIndex={-1}
-            onClick={() =>
-              handleItemClick(() => logout())
-            }
+            onClick={() => handleItemClick(() => logout())}
             className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-rose-600 hover:bg-rose-50 focus:bg-rose-50 focus:outline-none transition-colors"
           >
             <LogOut className="w-4 h-4 text-rose-500" aria-hidden />
-            {t('Sign out', 'ውጣ')}
+            Sign out
           </button>
         </div>
       )}
@@ -324,7 +305,7 @@ function UserMenuButton({ collapsed, onClose }: UserMenuButtonProps) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t('Open user menu', 'የተጠቃሚ ምናሌ ክፈት')}
+        aria-label="Open user menu"
         className={cn(
           'w-full flex items-center rounded-xl transition-colors duration-150',
           'hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400',
@@ -366,7 +347,6 @@ function UserMenuButton({ collapsed, onClose }: UserMenuButtonProps) {
 export function Sidebar({ onClose, collapsed = false }: SidebarProps) {
   const pathname = usePathname();
   const { user } = useAuth();
-  const { t } = useLanguage();
   const userRole = user?.role?.name || ROLES.USER;
 
   const visibleItems = NAV_ITEMS.filter(
@@ -379,7 +359,9 @@ export function Sidebar({ onClose, collapsed = false }: SidebarProps) {
   }
 
   // Determine home link based on role
-  const homeHref = userRole === ROLES.COUNSELOR || userRole === ROLES.ADMIN 
+  const homeHref = userRole === ROLES.ADMIN 
+    ? ROUTES.ADMIN_DASHBOARD 
+    : userRole === ROLES.COUNSELOR
     ? ROUTES.COUNSELOR_DASHBOARD 
     : ROUTES.DASHBOARD;
 
@@ -429,7 +411,7 @@ export function Sidebar({ onClose, collapsed = false }: SidebarProps) {
         aria-label="Primary"
       >
         {visibleItems.map((item) => (
-          <NavTooltip key={item.href} labelEn={item.labelEn} labelAm={item.labelAm} collapsed={collapsed}>
+          <NavTooltip key={item.href} label={item.label} collapsed={collapsed}>
             <Link
               href={item.href}
               onClick={onClose}
@@ -444,7 +426,7 @@ export function Sidebar({ onClose, collapsed = false }: SidebarProps) {
                   : 'text-slate-600 hover:bg-slate-50 hover:text-slate-800'
               )}
               aria-current={isActive(item.href) ? 'page' : undefined}
-              aria-label={collapsed ? t(item.labelEn, item.labelAm) : undefined}
+              aria-label={collapsed ? item.label : undefined}
             >
               <span
                 className={cn(
@@ -454,7 +436,7 @@ export function Sidebar({ onClose, collapsed = false }: SidebarProps) {
               >
                 {item.icon}
               </span>
-              {!collapsed && t(item.labelEn, item.labelAm)}
+              {!collapsed && item.label}
             </Link>
           </NavTooltip>
         ))}
@@ -462,7 +444,7 @@ export function Sidebar({ onClose, collapsed = false }: SidebarProps) {
 
       {/* Bottom — user menu button */}
       <div className={cn('py-3 border-t border-slate-100 shrink-0', collapsed ? 'px-1 w-full flex justify-center' : 'px-3')}>
-        <NavTooltip labelEn="Account" labelAm="መለያ" collapsed={collapsed}>
+        <NavTooltip label="Account" collapsed={collapsed}>
           <UserMenuButton collapsed={collapsed} onClose={onClose} />
         </NavTooltip>
       </div>
