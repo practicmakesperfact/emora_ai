@@ -3,6 +3,7 @@ Guardrail Agent
 Detects prompt injection, jailbreaks, unsafe content, and PII before processing.
 """
 
+import asyncio
 import json
 import re
 import time
@@ -46,7 +47,7 @@ async def guardrail_node(state: dict, db) -> dict:
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.1,
-                max_tokens=300,  # Increased from 128
+                max_tokens=300,  
             )
             raw = response.choices[0].message.content or "{}"
             result = json.loads(raw)

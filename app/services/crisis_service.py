@@ -132,7 +132,7 @@ class CrisisService:
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.1,
-                max_tokens=128,
+                max_tokens=300,  # Increased from 128 to allow full JSON response
             )
             raw = response.choices[0].message.content or "{}"
             return json.loads(raw)
