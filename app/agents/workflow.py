@@ -32,12 +32,16 @@ async def run_workflow(
     user_id: int,
     conversation_id: int,
     user_message: str,
-) -> str:
+    target_language: str = "en",
+    language_locked: bool = False,
+) -> AgentState:
     """
-    Execute the full agent pipeline and return the final response string.
+    Execute the full agent pipeline and return the final state dict.
 
     Agents that are independent of each other run concurrently via
     asyncio.gather, cutting wall-clock time from ~6-8 s to ~2-3 s.
+    
+    Returns the complete final state including all computed keys.
     """
     from app.agents.guardrail import guardrail_node
     from app.agents.intent import intent_node
@@ -69,11 +73,12 @@ async def run_workflow(
         "crisis_response": None,
         "memory_context": "",
         "rag_context": "",
+        "rag_sources": [],
         "final_response": "",
         "response_tokens": [],
         # Language tracking — updated by language_node each turn
-        "target_language": "en",   # 'en' | 'am'
-        "language_locked": False,  # True after an explicit switch request
+        "target_language": target_language,
+        "language_locked": language_locked,
     })
 
     # -- Round 1: Guardrail + Intent + Sentiment + Language (parallel) ----------
@@ -91,11 +96,12 @@ async def run_workflow(
 
     # Early exit: unsafe input
     if not state["is_safe"]:
-        return state.get(
+        state["final_response"] = state.get(
             "final_response",
             "I'm sorry, I'm not able to process that kind of request. "
             "Please keep our conversation focused on mental health support.",
         )
+        return state
 
     # -- Round 2: Crisis assessment (serial — needs full context) ---------------
     crisis_result = await crisis_node(state, db)
@@ -103,10 +109,11 @@ async def run_workflow(
 
     # Early exit: crisis detected
     if state["is_crisis"]:
-        return state.get("final_response") or state.get("crisis_response") or (
+        state["final_response"] = state.get("final_response") or state.get("crisis_response") or (
             "I'm concerned about what you've shared. Please reach out to emergency "
             "services (999/911/112) or text HOME to 741741 immediately."
         )
+        return state
 
     # -- Round 3: Memory + RAG (parallel, no LLM calls) ------------------------
     memory_result, rag_result = await asyncio.gather(
@@ -138,7 +145,7 @@ async def run_workflow(
     generator_result = await response_generator_node(state)
     state.update(generator_result)
 
-    return state.get("final_response", "")
+    return state
 
 
 # -- Backwards-compatibility shim ----------------------------------------------
@@ -152,13 +159,22 @@ class _WorkflowShim:
         self._db = db
 
     async def ainvoke(self, state: dict) -> dict:
-        response = await run_workflow(
+        """
+        Run the workflow and return the complete final state.
+        
+        Previously only returned {**state, "final_response": response},
+        which threw away all computed keys (intent, sentiment, rag_sources, etc).
+        Now returns the full final state from run_workflow.
+        """
+        final_state = await run_workflow(
             db=self._db,
             user_id=state["user_id"],
             conversation_id=state["conversation_id"],
             user_message=state["user_message"],
+            target_language=state.get("target_language", "en"),
+            language_locked=state.get("language_locked", False),
         )
-        return {**state, "final_response": response}
+        return final_state
 
 
 def build_workflow(db) -> "_WorkflowShim":

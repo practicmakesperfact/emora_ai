@@ -1,9 +1,9 @@
 // ============================================================
-// Emora AI — Crisis Card Component (Step 3 upgrade)
+// Emora AI — Crisis Card Component
 //
 // Requirements met:
 // 1. Calm soft-warm background — NOT alarming red
-// 2. Validating message in English + Amharic
+// 2. Validating message in English
 // 3. tap-to-call tel: buttons for every emergency number
 // 4. "Talk to a counselor" button → /support
 // 5. "I'm safe, continue chatting" dismiss button
@@ -78,15 +78,10 @@ export function CrisisCard({ message, isMock = false, onDismiss }: CrisisCardPro
         </div>
         <div>
           <h3 className="font-semibold text-sm text-amber-900">
-            {/* English + Amharic heading */}
-            You&apos;re not alone · ብቻህ/ሽ አይደለህ/ሽም
+            You&apos;re not alone
           </h3>
           <p className="text-xs mt-0.5 leading-relaxed text-amber-800">
             What you&apos;re feeling matters. Support is here for you right now.
-            <br />
-            <span className="lang-am">
-              የሚሰማህ/ሽ ስሜት ትክክለኛ ነው። አሁን እርዳታ አለ።
-            </span>
           </p>
         </div>
       </div>
@@ -94,7 +89,7 @@ export function CrisisCard({ message, isMock = false, onDismiss }: CrisisCardPro
       {/* Tap-to-call buttons — NEVER text-only */}
       <div className="mb-3 space-y-2">
         <p className="text-xs font-semibold text-amber-900 mb-1.5">
-          Call for support · ለድጋፍ ደውሉ
+          Call for support
         </p>
         {CRISIS_CARD_CONTACTS.map((contact) => (
           <a
@@ -120,10 +115,10 @@ export function CrisisCard({ message, isMock = false, onDismiss }: CrisisCardPro
                 {contact.number} — {contact.nameEn}
               </p>
               <p className={cn(
-                'text-xs leading-tight lang-am',
+                'text-xs leading-tight',
                 contact.id === 'mental-health-helpline' ? 'text-white/80' : 'text-amber-700'
               )}>
-                {contact.nameAm} · {contact.availabilityAm}
+                {contact.availabilityEn}
               </p>
             </div>
             <Shield className={cn('w-4 h-4 shrink-0', contact.id === 'mental-health-helpline' ? 'text-white/70' : 'text-amber-500')} aria-hidden />
@@ -164,10 +159,6 @@ export function CrisisCard({ message, isMock = false, onDismiss }: CrisisCardPro
       {/* Counselor-review notice */}
       <p className="text-xs text-amber-700 mt-3 italic">
         If a risk of serious harm is detected, a trained counselor may review this conversation to help keep you safe.
-        <br />
-        <span className="lang-am">
-          አደጋ ሲፈጠር፣ የሰለጠነ አማካሪ ደህንነትዎን ለማረጋገጥ ይህን ውይይት ሊያይ ይችላል።
-        </span>
       </p>
     </div>
   );

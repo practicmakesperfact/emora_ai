@@ -22,6 +22,8 @@ async def journaling_node(state: dict, db) -> dict:
     system = get_system_prompt(state.get("target_language", "en")) + "\n\n" + JOURNALING_SYSTEM_PROMPT
     if state.get("memory_context"):
         system += f"\n\n{state['memory_context']}"
+    if state.get("rag_context"):
+        system += f"\n\n{state['rag_context']}"
 
     try:
         response = await groq.chat.completions.create(

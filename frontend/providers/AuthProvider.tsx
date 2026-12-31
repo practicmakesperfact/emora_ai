@@ -67,6 +67,10 @@ function saveTokens(accessToken: string, refreshToken: string) {
 function clearTokens() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(REFRESH_KEY);
+  // Clear draft message from sessionStorage on logout
+  if (typeof window !== 'undefined') {
+    sessionStorage.removeItem('emora_draft_message');
+  }
 }
 
 function getAccessToken(): string | null {

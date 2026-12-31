@@ -3,16 +3,17 @@ Emora Backend - RAG Search API Router
 
 Routes:
   GET  /api/v1/rag/search   - Perform a similarity search over the knowledge base
+  GET  /api/v1/rag/status   - Get RAG service status (Admin only)
 
 Requires authentication. Returns source-cited results from ChromaDB.
 """
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_admin
 from app.core.logging import get_logger
 from app.models.user import User
-from app.schemas.document import RAGSearchResponse
+from app.schemas.document import RAGSearchResponse, RAGStatusResponse
 from app.services.rag_service import RAGService
 
 logger = get_logger(__name__)
@@ -45,3 +46,22 @@ async def search_knowledge_base(
         results_count=len(results),
     )
     return RAGSearchResponse(query=q, results=results)
+
+
+@router.get(
+    "/status",
+    response_model=RAGStatusResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get RAG service status",
+    description=(
+        "Returns the current status of the RAG service including collection name, "
+        "document count, distance metric, and availability. Admin only."
+    ),
+    dependencies=[Depends(require_admin)],
+)
+async def get_rag_status() -> RAGStatusResponse:
+    """Get RAG service and ChromaDB collection status."""
+    rag_service = RAGService()
+    status_data = rag_service.status()
+    logger.info("RAG status retrieved", **status_data)
+    return RAGStatusResponse(**status_data)

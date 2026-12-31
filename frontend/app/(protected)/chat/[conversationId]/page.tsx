@@ -61,15 +61,27 @@ export default function ConversationPage({ params }: Props) {
 
   const [input, setInput] = useState('');
   const [streamedContent, setStreamedContent] = useState('');
+  const [streamMetadata, setStreamMetadata] = useState<{ sources?: Array<{ title?: string; source?: string }> }>({});
   const [streamError, setStreamError] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [latestCrisis, setLatestCrisis] = useState<Message | null>(null);
+  const [failedMessageId, setFailedMessageId] = useState<number | null>(null);
+  const [failedClientMessageId, setFailedClientMessageId] = useState<string | null>(null);
 
   // ── Session limit state ────────────────────────────────────────────────────
   const [sessionLimitMessage, setSessionLimitMessage] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  
+  // ── Draft restoration from sessionStorage ──────────────────────────────────
+  useEffect(() => {
+    const draft = typeof window !== 'undefined' ? sessionStorage.getItem('emora_draft_message') : null;
+    if (draft) {
+      setInput(draft);
+      sessionStorage.removeItem('emora_draft_message');
+    }
+  }, []);
 
   // Load conversation messages
   const { data: fetchedMessages, isLoading } = useQuery({
@@ -126,9 +138,16 @@ export default function ConversationPage({ params }: Props) {
     });
   }, []);
 
-  const handleDone = useCallback(() => {
+  const handleDone = useCallback((metadata?: { sources?: Array<{ title?: string; source?: string }> }) => {
     const finalContent = streamedContentRef.current;
-    if (finalContent) {
+    
+    // Clear draft after successful send
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('emora_draft_message');
+    }
+    
+    // Handle limit_reached metadata - show break message as assistant bubble
+    if (metadata?.limit_reached) {
       setMessages((prevMsgs) => [
         ...prevMsgs,
         {
@@ -138,6 +157,25 @@ export default function ConversationPage({ params }: Props) {
           content: finalContent,
           is_crisis_triggered: false,
           created_at: new Date().toISOString(),
+          source_citations: metadata.sources && metadata.sources.length > 0 
+            ? { sources: metadata.sources }
+            : null,
+        },
+      ]);
+      setSessionLimitMessage('limit_reached'); // Signal to show "Start new chat" button
+    } else if (finalContent) {
+      setMessages((prevMsgs) => [
+        ...prevMsgs,
+        {
+          id: Date.now() + 1,
+          conversation_id: conversationId,
+          role: 'assistant',
+          content: finalContent,
+          is_crisis_triggered: false,
+          created_at: new Date().toISOString(),
+          source_citations: metadata?.sources && metadata.sources.length > 0 
+            ? { sources: metadata.sources }
+            : null,
         },
       ]);
       
@@ -152,6 +190,7 @@ export default function ConversationPage({ params }: Props) {
     }
 
     setStreamedContent('');
+    setStreamMetadata({});
     streamedContentRef.current = '';
 
     // Refresh messages and session status after each exchange
@@ -178,6 +217,11 @@ export default function ConversationPage({ params }: Props) {
     textareaRef.current?.focus();
   }, [conversationId, queryClient, messages.length]);
 
+  const handleMetadata = useCallback((metadata: { sources?: Array<{ title?: string; source?: string }> }) => {
+    // Update metadata state as it arrives
+    setStreamMetadata((prev) => ({ ...prev, ...metadata }));
+  }, []);
+
   const handleStreamError = useCallback((err: string) => {
     setStreamError(err);
     setStreamedContent('');
@@ -195,6 +239,7 @@ export default function ConversationPage({ params }: Props) {
     onToken: handleToken,
     onDone: handleDone,
     onError: handleStreamError,
+    onMetadata: handleMetadata,
     onSessionLimit: handleSessionLimit,
   });
 
@@ -211,6 +256,16 @@ export default function ConversationPage({ params }: Props) {
       url.searchParams.delete('prefill');
       window.history.replaceState({}, '', url.pathname + url.search);
       
+      // Generate UUID for idempotency
+      const clientMessageId = crypto.randomUUID();
+      
+      // Reset state before sending
+      setStreamError(null);
+      setStreamedContent('');
+      setStreamMetadata({});
+      setFailedMessageId(null);
+      setFailedClientMessageId(null);
+      
       // Optimistically add user message then stream
       const optimisticMsg: Message = {
         id: Date.now(),
@@ -221,7 +276,16 @@ export default function ConversationPage({ params }: Props) {
         created_at: new Date().toISOString(),
       };
       setMessages([optimisticMsg]);
-      startStream(conversationId, content, lang);
+      
+      (async () => {
+        const result = await startStream(conversationId, content, clientMessageId, lang);
+        if (result.needsAuth) {
+          await handleAuthFailure(optimisticMsg.id, content, clientMessageId);
+        } else if (!result.success) {
+          setFailedMessageId(optimisticMsg.id);
+          setFailedClientMessageId(clientMessageId);
+        }
+      })();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
@@ -233,8 +297,17 @@ export default function ConversationPage({ params }: Props) {
   // Send a quick-start chip as a message
   async function sendChip(text: string) {
     if (isStreaming || isSessionBlocked) return;
+    
+    // Generate UUID for idempotency
+    const clientMessageId = crypto.randomUUID();
+    
+    // Reset state on every send
     setStreamError(null);
     setStreamedContent('');
+    setStreamMetadata({});
+    setFailedMessageId(null);
+    setFailedClientMessageId(null);
+    
     const optimisticMsg: Message = {
       id: Date.now(),
       conversation_id: conversationId,
@@ -244,7 +317,39 @@ export default function ConversationPage({ params }: Props) {
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, optimisticMsg]);
-    await startStream(conversationId, text, lang);
+    
+    const result = await startStream(conversationId, text, clientMessageId, lang);
+    
+    // Handle auth failure
+    if (result.needsAuth) {
+      await handleAuthFailure(optimisticMsg.id, text, clientMessageId);
+    } else if (!result.success) {
+      // Mark message as failed
+      setFailedMessageId(optimisticMsg.id);
+      setFailedClientMessageId(clientMessageId);
+    }
+  }
+
+  async function handleAuthFailure(messageId: number, draftContent: string, clientMessageId: string) {
+    // Try token refresh via apiClient interceptor
+    try {
+      const { chatApi: refreshedApi } = await import('@/lib/api/chat.api');
+      // Test if refresh worked by fetching session status
+      await refreshedApi.getSessionStatus(conversationId);
+      
+      // Refresh succeeded, retry send with SAME client_message_id
+      const result = await startStream(conversationId, draftContent, clientMessageId, lang);
+      if (!result.success) {
+        setFailedMessageId(messageId);
+        setFailedClientMessageId(clientMessageId);
+      }
+    } catch {
+      // Refresh failed, redirect to login with draft preserved
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('emora_draft_message', draftContent);
+        window.location.href = '/login';
+      }
+    }
   }
 
   async function sendMessage() {
@@ -252,8 +357,16 @@ export default function ConversationPage({ params }: Props) {
     if (!content || isStreaming || isSessionBlocked) return;
 
     setInput('');
+    
+    // Generate UUID for idempotency
+    const clientMessageId = crypto.randomUUID();
+    
+    // Reset state on every send
     setStreamError(null);
     setStreamedContent('');
+    setStreamMetadata({});
+    setFailedMessageId(null);
+    setFailedClientMessageId(null);
 
     // Optimistically add user message
     const optimisticMsg: Message = {
@@ -266,7 +379,35 @@ export default function ConversationPage({ params }: Props) {
     };
     setMessages((prev) => [...prev, optimisticMsg]);
 
-    await startStream(conversationId, content, lang);
+    const result = await startStream(conversationId, content, clientMessageId, lang);
+    
+    // Handle auth failure
+    if (result.needsAuth) {
+      await handleAuthFailure(optimisticMsg.id, content, clientMessageId);
+    } else if (!result.success) {
+      // Mark message as failed
+      setFailedMessageId(optimisticMsg.id);
+      setFailedClientMessageId(clientMessageId);
+    }
+  }
+
+  async function retryFailedMessage(messageId: number, content: string, clientMessageId: string) {
+    // Reset state
+    setStreamError(null);
+    setStreamedContent('');
+    setStreamMetadata({});
+    setFailedMessageId(null);
+    setFailedClientMessageId(null);
+    
+    // Retry with SAME client_message_id
+    const result = await startStream(conversationId, content, clientMessageId, lang);
+    
+    if (result.needsAuth) {
+      await handleAuthFailure(messageId, content, clientMessageId);
+    } else if (!result.success) {
+      setFailedMessageId(messageId);
+      setFailedClientMessageId(clientMessageId);
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -409,7 +550,14 @@ export default function ConversationPage({ params }: Props) {
         )}
 
         {messages.map((message) => (
-          <MessageBubble key={message.id} message={message} />
+          <MessageBubble 
+            key={message.id} 
+            message={message} 
+            isFailed={message.id === failedMessageId}
+            onRetry={message.id === failedMessageId && failedClientMessageId 
+              ? () => retryFailedMessage(message.id, message.content, failedClientMessageId) 
+              : undefined}
+          />
         ))}
 
         {/* Streaming AI response */}
@@ -440,10 +588,31 @@ export default function ConversationPage({ params }: Props) {
         {streamError && (
           <div
             role="alert"
-            className="flex gap-2 items-start p-3 rounded-xl bg-rose-50 border border-rose-100 text-sm text-rose-700"
+            className="flex flex-col gap-3 p-4 rounded-xl bg-rose-50 border border-rose-100"
           >
-            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />
-            <span>{streamError}</span>
+            <div className="flex gap-2 items-start">
+              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-rose-600" aria-hidden />
+              <div className="flex-1">
+                <p className="text-sm text-rose-700 font-medium mb-1">
+                  Your message didn&apos;t go through. Please try again.
+                </p>
+                <p className="text-xs text-rose-600">
+                  If you are in danger, use &quot;Get help now&quot;.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/support"
+              className={cn(
+                'inline-flex items-center justify-center gap-2 px-4 py-2',
+                'rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium',
+                'transition-colors duration-150',
+                'focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400'
+              )}
+            >
+              <AlertTriangle className="w-4 h-4" aria-hidden />
+              Get help now
+            </Link>
           </div>
         )}
 
@@ -470,7 +639,26 @@ export default function ConversationPage({ params }: Props) {
 
       {/* Input area */}
       <div className="shrink-0 px-4 pb-4 pt-2 bg-white border-t border-slate-100">
-        {isSessionBlocked ? (
+        {sessionLimitMessage === 'limit_reached' ? (
+          /* Session limit reached via metadata - show "Start new chat" CTA */
+          <div className="max-w-3xl mx-auto rounded-2xl bg-indigo-50 border border-indigo-200 px-4 py-3 text-center">
+            <p className="text-xs text-indigo-700 mb-2">
+              Ready for a fresh start?
+            </p>
+            <Link
+              href={ROUTES.CHAT}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-4 py-2',
+                'rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium',
+                'transition-colors duration-150',
+                'focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400'
+              )}
+            >
+              <Sparkles className="w-4 h-4" aria-hidden />
+              Start new chat
+            </Link>
+          </div>
+        ) : isSessionBlocked ? (
           /* Session blocked — replace input with a clear CTA */
           <div className="max-w-3xl mx-auto rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-center">
             <p className="text-xs text-amber-700 mb-2">
@@ -554,7 +742,15 @@ export default function ConversationPage({ params }: Props) {
 
 // ─── Message Bubble ───────────────────────────────────────────────────────────
 
-function MessageBubble({ message }: { message: Message }) {
+function MessageBubble({ 
+  message, 
+  isFailed = false, 
+  onRetry 
+}: { 
+  message: Message; 
+  isFailed?: boolean;
+  onRetry?: () => void;
+}) {
   const isUser = message.role === 'user';
   const citations = message.source_citations as
     | { sources?: Array<{ title?: string; source?: string }> }
@@ -596,7 +792,9 @@ function MessageBubble({ message }: { message: Message }) {
           className={cn(
             'px-4 py-3 rounded-2xl text-sm shadow-sm',
             isUser
-              ? 'bg-indigo-600 text-white rounded-tr-sm'
+              ? isFailed 
+                ? 'bg-slate-300 text-slate-600 rounded-tr-sm opacity-70'
+                : 'bg-indigo-600 text-white rounded-tr-sm'
               : 'bg-white border border-slate-100 text-slate-700 rounded-tl-sm prose-calm'
           )}
         >
@@ -611,26 +809,56 @@ function MessageBubble({ message }: { message: Message }) {
           )}
         </div>
 
-        {/* Timestamp + crisis badge */}
+        {/* Timestamp + crisis badge + failed status */}
         <div className={cn('flex items-center gap-2 mt-1', isUser && 'flex-row-reverse')}>
-          <time
-            dateTime={message.created_at}
-            className="text-xs text-slate-500"
-          >
-            {formatTime(message.created_at)}
-          </time>
-          {message.is_crisis_triggered && (
-            <span className="text-xs text-amber-700 font-medium flex items-center gap-1">
-              <AlertTriangle className="w-3 h-3" aria-hidden />
-              Support note
-            </span>
-          )}
-          {/* Source label — shown on AI messages that used RAG */}
-          {!isUser && citations?.sources && citations.sources.length > 0 && (
-            <span className="text-xs text-indigo-400 font-medium flex items-center gap-1" title="This response included information from our knowledge base">
-              <ExternalLink className="w-3 h-3" aria-hidden />
-              Source
-            </span>
+          {isFailed ? (
+            <>
+              <span 
+                className="text-xs text-rose-600 font-medium flex items-center gap-1"
+                role="alert"
+                aria-live="assertive"
+              >
+                <AlertTriangle className="w-3 h-3" aria-hidden />
+                Message not sent
+              </span>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className={cn(
+                    'min-h-[44px] min-w-[44px] px-3 py-2',
+                    'text-sm text-indigo-600 hover:text-indigo-700 font-medium',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 rounded-lg',
+                    'transition-colors duration-150'
+                  )}
+                  aria-label="Retry sending message"
+                >
+                  Retry
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <time
+                dateTime={message.created_at}
+                className="text-xs text-slate-500"
+              >
+                {formatTime(message.created_at)}
+              </time>
+              {message.is_crisis_triggered && (
+                <span className="text-xs text-amber-700 font-medium flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3" aria-hidden />
+                  Support note
+                </span>
+              )}
+              {/* Source label — shown on AI messages that used RAG */}
+              {!isUser && citations?.sources && citations.sources.length > 0 && (
+                <span className="text-xs text-indigo-400 font-medium flex items-center gap-1" title="This response included information from our knowledge base">
+                  <ExternalLink className="w-3 h-3" aria-hidden />
+                  Source
+                </span>
+              )}
+            </>
           )}
         </div>
 
@@ -644,9 +872,13 @@ function MessageBubble({ message }: { message: Message }) {
             <ul className="space-y-1">
               {citations.sources.map((src, i) => (
                 <li key={i} className="text-xs text-indigo-600">
-                  {src.title || src.source || 'Resource'}
-                  {src.source && src.title && (
-                    <span className="text-indigo-400"> · {src.source}</span>
+                  {src.title && src.source ? (
+                    <>
+                      {src.title}
+                      <span className="text-indigo-400"> · {src.source}</span>
+                    </>
+                  ) : (
+                    src.title || src.source || 'Resource'
                   )}
                 </li>
               ))}

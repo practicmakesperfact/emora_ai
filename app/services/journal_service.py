@@ -96,7 +96,7 @@ class JournalService:
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.3,
-                max_tokens=256,
+                max_tokens=300,  # Increased from 256 for consistency with other agents
             )
             raw_result = response.choices[0].message.content or "{}"
             result = json.loads(raw_result)

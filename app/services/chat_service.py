@@ -266,34 +266,74 @@ class ChatService:
         conversation_id: int,
         user_id: int,
         user_message: str,
+        client_message_id: Optional[str] = None,
         preferred_language: Optional[str] = None,
     ) -> AsyncGenerator[str, None]:
         """
         Agentic AI response pipeline via LangGraph workflow:
           1. Verify conversation ownership.
-          2. Enforce session limits (message count + duration).
-          3. Persist the user's message.
-          4. Run the LangGraph agent graph (guardrail → intent → sentiment →
-             crisis → memory → RAG → router → specialist → validation → generator).
-          5. Stream the final response token-by-token.
-          6. Persist the full assistant response.
+          2. Check for existing message with client_message_id (idempotency).
+          3. If exists and has assistant reply: return cached reply.
+          4. If exists but no reply: continue processing (interrupted retry).
+          5. Otherwise: persist user message, check limits, process.
+          6. Persist the assistant response.
           7. Update the conversation's updated_at timestamp.
 
         Yields:
             Individual text tokens from the final response.
         """
+        from app.core.emergency_contacts import get_crisis_contact_text
+        
+        # Initialize final_state before try block
+        final_state = {}
+        
         # 1 — Verify conversation ownership
         conversation = await self.get_conversation(conversation_id, user_id)
 
-        # 2 — Enforce session limits (message count + duration)
-        await self._enforce_session_limits(conversation)
+        # 2 — Check for existing message (idempotency)
+        existing_user_msg = None
+        if client_message_id:
+            existing_user_msg = await self._repo.get_message_by_client_id(
+                conversation_id, client_message_id
+            )
+            
+            if existing_user_msg:
+                # Message already exists - check if we have an assistant reply
+                existing_reply = await self._repo.get_assistant_reply_for_user_message(
+                    existing_user_msg.id
+                )
+                
+                if existing_reply:
+                    # Return cached response (stream it word by word)
+                    logger.info(
+                        "Returning cached response for retry",
+                        conversation_id=conversation_id,
+                        client_message_id=client_message_id,
+                        user_message_id=existing_user_msg.id,
+                        assistant_message_id=existing_reply.id,
+                    )
+                    words = existing_reply.content.split(" ")
+                    for i, word in enumerate(words):
+                        token = word if i == 0 else f" {word}"
+                        yield token
+                    return
+                else:
+                    # User message exists but no reply yet (interrupted request)
+                    logger.info(
+                        "Continuing interrupted request",
+                        conversation_id=conversation_id,
+                        client_message_id=client_message_id,
+                        user_message_id=existing_user_msg.id,
+                    )
 
-        # 3 — Persist user message
-        await self._repo.create_message(
-            conversation_id=conversation_id,
-            role="user",
-            content=user_message,
-        )
+        # 3 — If no existing message, persist user message FIRST (for safety and audit)
+        if not existing_user_msg:
+            existing_user_msg = await self._repo.create_message(
+                conversation_id=conversation_id,
+                role="user",
+                content=user_message,
+                client_message_id=client_message_id,
+            )
 
         # 3b — Auto-title: if still "New Conversation", derive title from first message
         if conversation.title in ("New Conversation", "", None):
@@ -306,125 +346,218 @@ class ChatService:
             "Running agentic workflow",
             conversation_id=conversation_id,
             user_id=user_id,
+            client_message_id=client_message_id,
         )
 
-        # 4 — Run LangGraph agentic workflow
-        full_response = ""
-        try:
-            initial_state = {
-                "user_id": user_id,
-                "conversation_id": conversation_id,
-                "user_message": user_message,
-                "is_safe": True,
-                "violation_type": "none",
-                "intent": "general_question",
-                "sentiment": "Neutral",
-                "sentiment_confidence": 0.5,
-                "risk_level": "None",
-                "is_crisis": False,
-                "crisis_response": None,
-                "memory_context": "",
-                "rag_context": "",
-                "final_response": "",
-                "response_tokens": [],
-                # Language — language_node will update these each turn
-                "target_language": preferred_language or "en",
-                "language_locked": bool(preferred_language),  # Lock if explicitly provided
-            }
+        # 4 — Check session limits FIRST (DB + time only, no LLM)
+        # Note: count BEFORE saving the new user message would give us the OLD count.
+        # Since we saved above, we need to exclude the just-saved message from the limit check.
+        # The 50th message should be answered, the 51st gets the break message.
+        limit_reached, limit_message = await self._check_session_limits(
+            conversation, exclude_latest=True
+        )
 
-            workflow = build_workflow(self._db)
-            final_state = await workflow.ainvoke(initial_state)
-            full_response = final_state.get("final_response", "")
+        # 5 — Initialize state
+        initial_state = {
+            "user_id": user_id,
+            "conversation_id": conversation_id,
+            "user_message": user_message,
+            "is_safe": True,
+            "violation_type": "none",
+            "intent": "general_question",
+            "sentiment": "Neutral",
+            "sentiment_confidence": 0.5,
+            "risk_level": "None",
+            "is_crisis": False,
+            "crisis_response": None,
+            "memory_context": "",
+            "rag_context": "",
+            "rag_sources": [],
+            "final_response": "",
+            "response_tokens": [],
+            "target_language": preferred_language or "en",
+            "language_locked": bool(preferred_language),
+        }
 
-        except Exception as exc:
-            logger.error(
-                "Agentic workflow failed",
-                conversation_id=conversation_id,
-                error=str(exc),
-            )
-            full_response = (
-                "I'm sorry, I'm having trouble connecting right now. "
-                "Please try again in a moment."
-            )
+        # 6 — Branch based on limit status
+        if not limit_reached:
+            # NO LIMIT: run full workflow (includes guardrail, sentiment, crisis)
+            try:
+                workflow = build_workflow(self._db)
+                final_state = await workflow.ainvoke(initial_state)
+                full_response = final_state.get("final_response", "")
+                is_crisis = final_state.get("is_crisis", False)
+            except Exception as exc:
+                logger.error(
+                    "Agentic workflow failed",
+                    conversation_id=conversation_id,
+                    error=str(exc),
+                )
+                full_response = (
+                    "I'm sorry, I'm having trouble connecting right now. "
+                    "Please try again in a moment."
+                )
+                is_crisis = False
+        else:
+            # LIMIT REACHED: run ONLY guardrail + crisis (not sentiment)
+            from app.agents.guardrail import guardrail_node
+            from app.agents.crisis import crisis_node
 
-        # 5 — Persist full assistant response immediately
+            safety_state = await guardrail_node(initial_state, self._db)
+            crisis_state = await crisis_node(safety_state, self._db)
+            
+            is_crisis = crisis_state.get("is_crisis", False)
+            
+            if is_crisis:
+                # Crisis detected: use crisis response
+                full_response = crisis_state.get("final_response") or crisis_state.get("crisis_response") or (
+                    f"I'm concerned about what you've shared. {get_crisis_contact_text()}"
+                )
+                logger.warning(
+                    "Crisis detected at session limit",
+                    conversation_id=conversation_id,
+                    user_id=user_id,
+                )
+            else:
+                # Non-crisis at limit: return break message
+                full_response = limit_message
+                logger.info(
+                    "Session limit reached (non-crisis)",
+                    conversation_id=conversation_id,
+                    user_id=user_id,
+                )
+
+        # 7 — Persist assistant response with source citations
+        source_citations = None
+        if not limit_reached and final_state.get("rag_sources"):
+            source_citations = {"sources": final_state["rag_sources"]}
+        
+        # Debug log: check if sources are present
+        logger.debug(
+            "Saving assistant message",
+            conversation_id=conversation_id,
+            rag_sources_count=len(final_state.get("rag_sources", [])),
+            state_keys=list(final_state.keys()),
+            has_source_citations=source_citations is not None,
+        )
+        
         await self._repo.create_message(
             conversation_id=conversation_id,
             role="assistant",
             content=full_response,
+            is_crisis_triggered=is_crisis if not limit_reached else crisis_state.get("is_crisis", False),
+            source_citations=source_citations,
         )
 
-        # 6 — Touch the conversation's updated_at
+        # 8 — Touch the conversation's updated_at
         await self._repo.update_conversation(conversation)
         logger.info(
             "Agentic response persisted",
             conversation_id=conversation_id,
             response_length=len(full_response),
+            limit_reached=limit_reached,
+            client_message_id=client_message_id,
         )
 
-        # 7 — Simulate token streaming from the final response
-        # Split by words to create a smooth streaming effect
+        # 9 — Stream the response token-by-token
         words = full_response.split(" ")
         for i, word in enumerate(words):
             token = word if i == 0 else f" {word}"
             yield token
 
-    # ─── Session Limit Enforcement ─────────────────────────────────────────────
+    # ─── Session Limit Checking (Non-Blocking) ─────────────────────────────────
 
-    async def _enforce_session_limits(self, conversation: Conversation) -> None:
+    async def _check_session_limits(
+        self, conversation: Conversation, exclude_latest: bool = False
+    ) -> tuple[bool, str]:
         """
-        Raise SessionLimitException if the conversation has exceeded either:
-          - SESSION_MAX_MESSAGES  user messages, OR
-          - SESSION_MAX_DURATION_MINUTES minutes since conversation was created.
-
-        This prevents unhealthy emotional over-dependence on the AI (req.md §Deceptive Empathy).
+        Check if session limits are reached. Does NOT raise exceptions.
+        
+        Args:
+            conversation: The conversation to check.
+            exclude_latest: If True, exclude the most recent message from the count.
+                           Used when checking limits after saving the current user message.
+        
+        Returns:
+            tuple[bool, str]: (limit_reached, break_message)
+        
+        Limits:
+          - SESSION_MAX_MESSAGES: max user messages in conversation
+          - SESSION_MAX_DURATION_MINUTES: max active time in current segment
+          - SESSION_SEGMENT_GAP_MINUTES: inactivity gap that starts a new segment
+        
+        A "segment" is a continuous period of activity. If 30+ minutes pass between
+        messages, a new segment starts and the timer resets.
+        
+        The 50th message is answered normally. The 51st gets the break message.
         """
         max_msgs = settings.SESSION_MAX_MESSAGES
         max_minutes = settings.SESSION_MAX_DURATION_MINUTES
+        segment_gap = getattr(settings, "SESSION_SEGMENT_GAP_MINUTES", 30)
 
         # Check message count
         user_msg_count = await self._repo.count_user_messages_in_conversation(
             conversation.id
         )
-        if user_msg_count >= max_msgs:
-            logger.warning(
+        
+        # Exclude the just-saved message if requested
+        if exclude_latest:
+            user_msg_count = max(0, user_msg_count - 1)
+        
+        # The 50th message is answered (count=50), the 51st gets break (count=51)
+        if user_msg_count > max_msgs:
+            logger.info(
                 "Session message limit reached",
                 conversation_id=conversation.id,
                 user_msg_count=user_msg_count,
                 limit=max_msgs,
             )
-            raise SessionLimitException(
-                message=(
-                    f"This conversation has reached the {max_msgs}-message limit. "
-                    "Please start a new conversation to continue. "
-                    "Taking a break helps maintain a healthy balance."
-                ),
-                limit_type="message_count",
-                details={"count": user_msg_count, "limit": max_msgs},
+            return (
+                True,
+                "We've been talking for a while. It may help to take a short break. "
+                "You can start a new chat anytime. If you are struggling right now, "
+                "'Get help now' is always available."
             )
 
-        # Check session duration
+        # Check segment duration (active time only)
+        messages = await self._repo.get_messages_by_conversation(
+            conversation_id=conversation.id,
+            skip=0,
+            limit=1000,  # Get all messages for segment calculation
+        )
+        
+        if not messages:
+            return (False, "")
+        
+        # Calculate current segment duration
         now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-        session_age_minutes = (now_utc - conversation.created_at).total_seconds() / 60
-        if session_age_minutes >= max_minutes:
-            logger.warning(
-                "Session duration limit reached",
+        segment_start = messages[0].created_at  # Start of conversation
+        
+        # Find the start of the current segment (after last 30+ minute gap)
+        for i in range(len(messages) - 1):
+            gap_minutes = (messages[i + 1].created_at - messages[i].created_at).total_seconds() / 60
+            if gap_minutes >= segment_gap:
+                # New segment starts at this message
+                segment_start = messages[i + 1].created_at
+        
+        # Segment duration = time from segment start to now
+        segment_minutes = (now_utc - segment_start).total_seconds() / 60
+        
+        if segment_minutes >= max_minutes:
+            logger.info(
+                "Session segment duration limit reached",
                 conversation_id=conversation.id,
-                age_minutes=round(session_age_minutes),
+                segment_minutes=round(segment_minutes),
                 limit=max_minutes,
             )
-            raise SessionLimitException(
-                message=(
-                    f"This conversation has been active for over {max_minutes} minutes. "
-                    "Please start a new conversation. "
-                    "Regular breaks are part of healthy support use."
-                ),
-                limit_type="duration",
-                details={
-                    "age_minutes": round(session_age_minutes),
-                    "limit_minutes": max_minutes,
-                },
+            return (
+                True,
+                "We've been talking for a while. It may help to take a short break. "
+                "You can start a new chat anytime. If you are struggling right now, "
+                "'Get help now' is always available."
             )
+
+        return (False, "")
 
     # ─── Session Status ─────────────────────────────────────────────────────────
 
@@ -435,15 +568,39 @@ class ChatService:
         Return current session usage vs configured limits.
         Called by GET /chat/{id}/session-status so the frontend can
         show a warning banner before the limit is hit.
+        
+        Uses segment-based duration (active time only, excluding gaps of 30+ minutes).
+        Message count excludes the current (not-yet-sent) message.
         """
         conversation = await self.get_conversation(conversation_id, user_id)
         max_msgs = settings.SESSION_MAX_MESSAGES
         max_minutes = settings.SESSION_MAX_DURATION_MINUTES
+        segment_gap = getattr(settings, "SESSION_SEGMENT_GAP_MINUTES", 30)
 
         user_msg_count = await self._repo.count_user_messages_in_conversation(conversation_id)
-        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
-        age_minutes = int((now_utc - conversation.created_at).total_seconds() / 60)
+        
+        # Calculate current segment duration
+        messages = await self._repo.get_messages_by_conversation(
+            conversation_id=conversation_id,
+            skip=0,
+            limit=1000,
+        )
+        
+        if messages:
+            now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+            segment_start = messages[0].created_at
+            
+            # Find start of current segment (after last 30+ minute gap)
+            for i in range(len(messages) - 1):
+                gap_minutes = (messages[i + 1].created_at - messages[i].created_at).total_seconds() / 60
+                if gap_minutes >= segment_gap:
+                    segment_start = messages[i + 1].created_at
+            
+            age_minutes = int((now_utc - segment_start).total_seconds() / 60)
+        else:
+            age_minutes = 0
 
+        # The 50th message is allowed, limit kicks in at 51
         msgs_remaining = max(0, max_msgs - user_msg_count)
         mins_remaining = max(0, max_minutes - age_minutes)
 
@@ -455,9 +612,9 @@ class ChatService:
             max_duration_minutes=max_minutes,
             messages_remaining=msgs_remaining,
             minutes_remaining=mins_remaining,
-            is_message_limit_reached=user_msg_count >= max_msgs,
+            is_message_limit_reached=user_msg_count > max_msgs,
             is_duration_limit_reached=age_minutes >= max_minutes,
-            is_limit_reached=user_msg_count >= max_msgs or age_minutes >= max_minutes,
+            is_limit_reached=user_msg_count > max_msgs or age_minutes >= max_minutes,
         )
 
     async def get_daily_usage(self, user_id: int) -> "DailyUsageOut":

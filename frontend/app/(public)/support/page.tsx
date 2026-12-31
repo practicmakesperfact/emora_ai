@@ -61,20 +61,15 @@ export default function SupportPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-slate-900">
-                የቀውስ እና ድጋፍ ምንጮች / Crisis &amp; Support Resources
+                Crisis &amp; Support Resources
               </h1>
               <p className="text-xs text-slate-400 mt-0.5">
-                እባክዎ ይህን አስፈላጊ የደህንነት መረጃ ያንብቡ / Please read this important safety information
+                Please read this important safety information
               </p>
             </div>
           </div>
 
           <p className="text-sm text-slate-600 leading-relaxed">
-            Emora AI-ን መሰረት ያደረገ የአእምሮ ጤና ድጋፍ ረዳት ነው። የሕክምና ምርመራ፣ ሕክምና ወይም
-            ንቁ የቀውስ ጣልቃ ገብነት ማቅረብ አይችልም። ራስን የመጉዳት ሃሳብ ካለዎት ወይም
-            አፋጣኝ ጭንቀት ውስጥ ከሆኑ፣ እባክዎ ከሰው ድጋፍ አውታሮች ጋር ይገናኙ።
-          </p>
-          <p className="text-sm text-slate-500 leading-relaxed">
             Emora is an AI support assistant. It cannot provide medical diagnosis, treatment,
             or active crisis intervention. If you are experiencing thoughts of self-harm or are
             in immediate distress, please connect with human support networks right away.
@@ -94,7 +89,6 @@ export default function SupportPage() {
         <SectionCard
           icon={<Phone className="w-5 h-5 text-indigo-600" />}
           titleEn="Mental Health Hotlines"
-          titleAm="የአእምሮ ጤና የስልክ መስመሮች"
           bgClass="bg-indigo-50"
         >
           {hotlines.map((c) => (
@@ -106,7 +100,6 @@ export default function SupportPage() {
         <SectionCard
           icon={<ShieldAlert className="w-5 h-5 text-rose-600" />}
           titleEn="Emergency Services"
-          titleAm="የአደጋ ጊዜ አገልግሎቶች"
           bgClass="bg-rose-50"
           note="⚠️ Number 939 may be Police or Fire — please verify locally before relying on it."
         >
@@ -119,7 +112,6 @@ export default function SupportPage() {
         <SectionCard
           icon={<Building2 className="w-5 h-5 text-slate-600" />}
           titleEn="Hospitals (Addis Ababa)"
-          titleAm="ሆስፒታሎች (አዲስ አበባ)"
           bgClass="bg-slate-50"
         >
           {hospitals.map((c) => (
@@ -132,7 +124,6 @@ export default function SupportPage() {
           <SectionCard
             icon={<MessageCircle className="w-5 h-5 text-indigo-600" />}
             titleEn="Private Counseling"
-            titleAm="የግል ምክር"
             bgClass="bg-indigo-50"
           >
             {counseling.map((c) => (
@@ -145,7 +136,6 @@ export default function SupportPage() {
         <SectionCard
           icon={<Heart className="w-5 h-5 text-amber-600" />}
           titleEn="Local Resources (Dessie / Wollo)"
-          titleAm="የአካባቢ ምንጮች (ደሴ / ወሎ)"
           bgClass="bg-amber-50"
           note="⚠️ TODO: These entries need phone numbers and details — please fill in lib/emergencyContacts.ts."
         >
@@ -157,8 +147,7 @@ export default function SupportPage() {
         {/* Footer note */}
         <Card padding="md">
           <p className="text-xs text-slate-400 leading-relaxed">
-            <strong className="font-medium text-slate-500">ማስታወሻ / Note: </strong>
-            አዲስ አበባ ውጭ ከሆኑ፣ የቅርብ ሆስፒታል ድንገተኛ ክፍል ወይም የጤና ኬላ ይጎብኙ።
+            <strong className="font-medium text-slate-500">Note: </strong>
             If you are outside Addis Ababa, please visit the nearest hospital emergency
             department or health center for immediate support.
           </p>
@@ -176,14 +165,12 @@ import type { EmergencyContact } from '@/lib/emergencyContacts';
 function SectionCard({
   icon,
   titleEn,
-  titleAm,
   bgClass,
   note,
   children,
 }: {
   icon: React.ReactNode;
   titleEn: string;
-  titleAm: string;
   bgClass: string;
   note?: string;
   children: React.ReactNode;
@@ -192,10 +179,7 @@ function SectionCard({
     <Card padding="md" className="space-y-3">
       <div className="flex items-center gap-2">
         <div className={`p-1.5 rounded-lg ${bgClass}`}>{icon}</div>
-        <div>
-          <h2 className="text-sm font-semibold text-slate-800">{titleEn}</h2>
-          <p className="text-xs text-slate-400 lang-am">{titleAm}</p>
-        </div>
+        <h2 className="text-sm font-semibold text-slate-800">{titleEn}</h2>
       </div>
       {note && (
         <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-100">
@@ -223,7 +207,7 @@ function TelButton({
         <Phone className="w-4 h-4 text-slate-400" aria-hidden />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-slate-500">{contact.nameEn}</p>
-          <p className="text-xs text-slate-400 lang-am">⚠️ TODO: add number</p>
+          <p className="text-xs text-slate-400">⚠️ TODO: add number</p>
         </div>
       </div>
     );
@@ -247,8 +231,8 @@ function TelButton({
         <p className="text-sm font-semibold leading-tight">
           {contact.number} — {contact.nameEn}
         </p>
-        <p className="text-xs text-white/80 leading-tight lang-am">
-          {contact.nameAm} · {contact.availabilityEn}
+        <p className="text-xs text-white/80 leading-tight">
+          {contact.availabilityEn}
         </p>
       </div>
     </a>
@@ -264,7 +248,6 @@ function HospitalRow({ contact }: { contact: EmergencyContact }) {
       </span>
       <div>
         <p className="text-sm font-medium text-slate-800">{contact.nameEn}</p>
-        <p className="text-xs text-slate-400 lang-am">{contact.nameAm}</p>
         <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{contact.descriptionEn}</p>
         {contact.location && (
           <p className="text-xs text-slate-400 mt-0.5">📍 {contact.location}</p>

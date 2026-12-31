@@ -24,6 +24,8 @@ class RAGSearchResult(BaseModel):
     content: str
     source: str
     title: str
+    category: Optional[str] = None
+    topic: Optional[str] = None
     score: float
 
     model_config = ConfigDict(from_attributes=True)
@@ -32,3 +34,11 @@ class RAGSearchResult(BaseModel):
 class RAGSearchResponse(BaseModel):
     query: str
     results: List[RAGSearchResult]
+
+
+class RAGStatusResponse(BaseModel):
+    """Status information about the RAG service and ChromaDB collection."""
+    available: bool
+    collection: str
+    count: int
+    metric: str

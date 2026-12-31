@@ -50,6 +50,7 @@ class RAGService:
             self._collection = self._client.get_or_create_collection(
                 name=CHROMA_COLLECTION_NAME,
                 embedding_function=self._ef,
+                metadata={"hnsw:space": "cosine"},  # Use cosine distance (default is L2)
             )
             self._available = True
         except Exception as e:
@@ -115,15 +116,17 @@ class RAGService:
     def search(self, query: str, n_results: int = 5) -> List[RAGSearchResult]:
         """
         Perform a similarity search in ChromaDB.
-        Returns a list of RAGSearchResult with content, source, title, and score.
+        Fetches n_results * 2, filters out crisis_reference category, returns top n_results.
+        Returns a list of RAGSearchResult with content, source, title, category, topic, and score.
         """
         if not self._available or self._collection is None:
             return []
 
         try:
+            # Request 2x results to allow for filtering
             results = self._collection.query(
                 query_texts=[query],
-                n_results=n_results,
+                n_results=n_results * 2,
                 include=["documents", "metadatas", "distances"],
             )
         except Exception as e:
@@ -136,6 +139,10 @@ class RAGService:
         distances = results.get("distances", [[]])[0]
 
         for doc, meta, dist in zip(documents, metadatas, distances):
+            # Skip crisis_reference documents
+            if meta.get("category") == "crisis_reference":
+                continue
+            
             # Convert distance to similarity score (lower distance = higher score)
             similarity = round(1 - dist, 4) if dist is not None else 0.0
             search_results.append(
@@ -143,9 +150,15 @@ class RAGService:
                     content=doc,
                     source=meta.get("source", "Unknown"),
                     title=meta.get("title", "Unknown"),
+                    category=meta.get("category"),
+                    topic=meta.get("topic"),
                     score=similarity,
                 )
             )
+            
+            # Stop once we have enough results
+            if len(search_results) >= n_results:
+                break
 
         logger.info(
             "RAG search completed",
@@ -174,3 +187,38 @@ class RAGService:
                 )
         except Exception as e:
             logger.error("Failed to delete document chunks from ChromaDB", error=str(e))
+
+    def status(self) -> dict:
+        """
+        Return the current status of the RAG service.
+        
+        Returns:
+            dict with keys:
+                - available (bool): Whether the service is operational
+                - collection (str): Collection name
+                - count (int): Number of chunks in the collection
+                - metric (str): Distance metric used (e.g., "cosine", "l2")
+        """
+        status_data = {
+            "available": self._available,
+            "collection": CHROMA_COLLECTION_NAME,
+            "count": 0,
+            "metric": "unknown",
+        }
+        
+        if self._available and self._collection is not None:
+            try:
+                # Get document count
+                status_data["count"] = self._collection.count()
+                
+                # Get distance metric from collection metadata
+                collection_metadata = self._collection.metadata
+                if collection_metadata and "hnsw:space" in collection_metadata:
+                    status_data["metric"] = collection_metadata["hnsw:space"]
+                else:
+                    status_data["metric"] = "l2"  # ChromaDB default
+                    
+            except Exception as e:
+                logger.error("Failed to retrieve RAG status", error=str(e))
+        
+        return status_data

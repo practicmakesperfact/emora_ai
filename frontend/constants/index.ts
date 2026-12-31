@@ -100,14 +100,10 @@ export const CRISIS_LEVELS = {
   CRITICAL: 'critical',
 } as const;
 
-// ─── Supported Languages ──────────────────────────────────────────────────
+// ─── Supported Languages (English Only) ───────────────────────────────────
 
 export const LANGUAGES = [
-  { code: 'am', label: 'አማርኛ (Amharic)' },
   { code: 'en', label: 'English' },
-  { code: 'om', label: 'Afaan Oromoo' },
-  { code: 'ti', label: 'ትግርኛ (Tigrinya)' },
-  { code: 'so', label: 'Soomaali (Somali)' },
 ];
 
 // ─── Accepted File Types ──────────────────────────────────────────────────
