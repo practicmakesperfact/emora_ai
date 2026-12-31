@@ -102,11 +102,11 @@ export default function RegisterPage() {
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
                   I am signing up as
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   {/* User option */}
                   <label
                     className={[
-                      'flex items-center gap-2.5 cursor-pointer rounded-xl border-2 px-3 py-3 transition-colors',
+                      'flex flex-col items-center gap-1.5 cursor-pointer rounded-xl border-2 px-2 py-3 transition-colors',
                       selectedRole === ROLES.USER
                         ? 'border-indigo-500 bg-indigo-50'
                         : 'border-slate-200 hover:border-slate-300',
@@ -119,10 +119,10 @@ export default function RegisterPage() {
                       {...register('role_name')}
                     />
                     <User
-                      className={`w-4 h-4 shrink-0 ${selectedRole === ROLES.USER ? 'text-indigo-600' : 'text-slate-400'}`}
+                      className={`w-5 h-5 shrink-0 ${selectedRole === ROLES.USER ? 'text-indigo-600' : 'text-slate-400'}`}
                       aria-hidden
                     />
-                    <div>
+                    <div className="text-center">
                       <p className={`text-xs font-semibold ${selectedRole === ROLES.USER ? 'text-indigo-700' : 'text-slate-700'}`}>
                         User
                       </p>
@@ -135,7 +135,7 @@ export default function RegisterPage() {
                   {/* Counselor option */}
                   <label
                     className={[
-                      'flex items-center gap-2.5 cursor-pointer rounded-xl border-2 px-3 py-3 transition-colors',
+                      'flex flex-col items-center gap-1.5 cursor-pointer rounded-xl border-2 px-2 py-3 transition-colors',
                       selectedRole === ROLES.COUNSELOR
                         ? 'border-emerald-500 bg-emerald-50'
                         : 'border-slate-200 hover:border-slate-300',
@@ -148,15 +148,49 @@ export default function RegisterPage() {
                       {...register('role_name')}
                     />
                     <Briefcase
-                      className={`w-4 h-4 shrink-0 ${selectedRole === ROLES.COUNSELOR ? 'text-emerald-600' : 'text-slate-400'}`}
+                      className={`w-5 h-5 shrink-0 ${selectedRole === ROLES.COUNSELOR ? 'text-emerald-600' : 'text-slate-400'}`}
                       aria-hidden
                     />
-                    <div>
+                    <div className="text-center">
                       <p className={`text-xs font-semibold ${selectedRole === ROLES.COUNSELOR ? 'text-emerald-700' : 'text-slate-700'}`}>
                         Counselor
                       </p>
                       <p className="text-[10px] text-slate-400 leading-tight">
-                        Monitoring dashboard
+                        Monitoring
+                      </p>
+                    </div>
+                  </label>
+
+                  {/* Admin option */}
+                  <label
+                    className={[
+                      'flex flex-col items-center gap-1.5 cursor-pointer rounded-xl border-2 px-2 py-3 transition-colors',
+                      selectedRole === ROLES.ADMIN
+                        ? 'border-rose-500 bg-rose-50'
+                        : 'border-slate-200 hover:border-slate-300',
+                    ].join(' ')}
+                  >
+                    <input
+                      type="radio"
+                      value={ROLES.ADMIN}
+                      className="sr-only"
+                      {...register('role_name')}
+                    />
+                    <svg
+                      className={`w-5 h-5 shrink-0 ${selectedRole === ROLES.ADMIN ? 'text-rose-600' : 'text-slate-400'}`}
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      aria-hidden
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                    <div className="text-center">
+                      <p className={`text-xs font-semibold ${selectedRole === ROLES.ADMIN ? 'text-rose-700' : 'text-slate-700'}`}>
+                        Admin
+                      </p>
+                      <p className="text-[10px] text-slate-400 leading-tight">
+                        Full access
                       </p>
                     </div>
                   </label>
@@ -236,7 +270,9 @@ export default function RegisterPage() {
                 isLoading={isSubmitting}
                 disabled={!privacyAccepted}
               >
-                {selectedRole === ROLES.COUNSELOR
+                {selectedRole === ROLES.ADMIN
+                  ? 'Create Admin Account'
+                  : selectedRole === ROLES.COUNSELOR
                   ? 'Create Counselor Account'
                   : 'Create Account'}
               </Button>

@@ -215,6 +215,13 @@ export interface RAGSearchResponse {
   results: RAGSearchResult[];
 }
 
+export interface RAGStatusResponse {
+  available: boolean;
+  collection: string;
+  count: number;
+  metric: string;
+}
+
 export interface ApiError {
   error: string;
   details?: unknown;

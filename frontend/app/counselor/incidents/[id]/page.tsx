@@ -21,7 +21,8 @@ import { LoadingPage, ErrorMessage, InlineError } from '@/components/common/Feed
 import { incidentResolveSchema, type IncidentResolveFormData } from '@/schemas';
 import { getRiskLevelBg, formatDateTime, getErrorMessage } from '@/utils';
 import { getApiErrorMessage } from '@/lib/api/client';
-import { ROUTES } from '@/constants';
+import { ROUTES, ROLES } from '@/constants';
+import { useAuth } from '@/providers/AuthProvider';
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -32,6 +33,9 @@ export default function CounselorIncidentDetailPage({ params }: Props) {
   const incidentId = parseInt(incidentIdStr, 10);
   const queryClient = useQueryClient();
   const [apiError, setApiError] = useState<string | null>(null);
+  const { user } = useAuth();
+  const userRole = user?.role?.name || ROLES.USER;
+  const isCounselor = userRole === ROLES.COUNSELOR;
 
   // Load incident details
   const { data: incident, isLoading: incLoading, error: incError, refetch: refetchInc } = useQuery({
@@ -247,7 +251,7 @@ export default function CounselorIncidentDetailPage({ params }: Props) {
                   {incident.counselor_notes || 'No counselor notes provided.'}
                 </p>
               </div>
-            ) : (
+            ) : isCounselor ? (
               <form onSubmit={handleSubmit((d) => resolveMutation.mutate(d))} noValidate>
                 <div className="space-y-3">
                   <Textarea
@@ -270,6 +274,21 @@ export default function CounselorIncidentDetailPage({ params }: Props) {
                   </Button>
                 </div>
               </form>
+            ) : (
+              <div className="space-y-3 text-xs">
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                  <p className="text-amber-800 font-medium flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" aria-hidden />
+                    View-Only Access
+                  </p>
+                  <p className="text-amber-700 mt-1.5 leading-relaxed">
+                    Only counselors can resolve and close incidents. As an admin, you have oversight access to view incident details, but clinical decisions must be made by qualified counselors.
+                  </p>
+                </div>
+                <div className="text-slate-500 text-center py-2">
+                  <p className="font-medium">This incident is active and awaiting counselor resolution.</p>
+                </div>
+              </div>
             )}
           </Card>
         </div>

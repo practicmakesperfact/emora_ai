@@ -85,7 +85,7 @@ const NAV_ITEMS: NavItem[] = [
     labelEn: 'Overview',
     labelAm: 'አጠቃላይ እይታ',
     icon: <Activity className="w-4 h-4" />,
-    roles: [ROLES.COUNSELOR, ROLES.ADMIN],
+    roles: [ROLES.COUNSELOR], // Counselor only, removed Admin
   },
   {
     href: ROUTES.COUNSELOR_INCIDENTS,
@@ -97,8 +97,8 @@ const NAV_ITEMS: NavItem[] = [
   // Admin navigation
   {
     href: ROUTES.ADMIN_DASHBOARD,
-    labelEn: 'Admin Dashboard',
-    labelAm: 'የአስተዳዳሪ ዳሽቦርድ',
+    labelEn: 'Dashboard',
+    labelAm: 'ዳሽቦርድ',
     icon: <Shield className="w-4 h-4" />,
     roles: [ROLES.ADMIN],
   },

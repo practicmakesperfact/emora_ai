@@ -35,7 +35,17 @@ export default function AdminKnowledgeBasePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
 
-  // Load document index overview
+  // Load RAG status (actual ChromaDB count)
+  const {
+    data: ragStatus,
+    isLoading: ragStatusLoading,
+    error: ragStatusError,
+  } = useQuery({
+    queryKey: ['rag-status'],
+    queryFn: () => ragApi.getStatus(),
+  });
+
+  // Load document index overview (admin uploads only)
   const {
     data: documents,
     isLoading: docsLoading,
@@ -65,8 +75,8 @@ export default function AdminKnowledgeBasePage() {
     setActiveQuery(q);
   }
 
-  if (docsLoading) return <LoadingPage />;
-  if (docsError) {
+  if (docsLoading || ragStatusLoading) return <LoadingPage />;
+  if (docsError || ragStatusError) {
     return (
       <ErrorMessage
         message="Couldn't load knowledge base data."
@@ -101,17 +111,30 @@ export default function AdminKnowledgeBasePage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        {/* Total in ChromaDB */}
+        <Card className="flex items-center gap-4">
+          <div className="p-3 rounded-2xl bg-indigo-50">
+            <Database className="w-5 h-5 text-indigo-600" aria-hidden />
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-slate-800">{ragStatus?.count || 0}</p>
+            <p className="text-xs text-slate-400">Total in ChromaDB</p>
+          </div>
+        </Card>
+
+        {/* Admin Uploaded (Processed) */}
         <Card className="flex items-center gap-4">
           <div className="p-3 rounded-2xl bg-emerald-50">
             <CheckCircle className="w-5 h-5 text-emerald-600" aria-hidden />
           </div>
           <div>
             <p className="text-2xl font-bold text-slate-800">{processedDocs.length}</p>
-            <p className="text-xs text-slate-400">Indexed in ChromaDB</p>
+            <p className="text-xs text-slate-400">Admin uploaded</p>
           </div>
         </Card>
 
+        {/* Processing */}
         <Card className="flex items-center gap-4">
           <div className="p-3 rounded-2xl bg-amber-50">
             <Clock className="w-5 h-5 text-amber-600" aria-hidden />
@@ -122,6 +145,7 @@ export default function AdminKnowledgeBasePage() {
           </div>
         </Card>
 
+        {/* Failed */}
         <Card className="flex items-center gap-4">
           <div className="p-3 rounded-2xl bg-rose-50">
             <AlertCircle className="w-5 h-5 text-rose-600" aria-hidden />
@@ -132,6 +156,21 @@ export default function AdminKnowledgeBasePage() {
           </div>
         </Card>
       </div>
+
+      {/* Info about seeded vs uploaded documents */}
+      {ragStatus && ragStatus.count > processedDocs.length && (
+        <div className="flex items-start gap-2 p-4 rounded-xl bg-blue-50 border border-blue-100">
+          <Info className="w-4 h-4 text-blue-500 mt-0.5 shrink-0" aria-hidden />
+          <div className="text-xs text-blue-700">
+            <p className="font-medium mb-1">Pre-seeded Mental Health Guides</p>
+            <p>
+              ChromaDB contains <strong>{ragStatus.count}</strong> total chunks including{' '}
+              <strong>{ragStatus.count - processedDocs.length}</strong> pre-seeded WHO mental health guides.
+              Admin-uploaded documents ({processedDocs.length}) appear in the list below.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* RAG Search Tester */}
       <Card>
