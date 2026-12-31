@@ -29,6 +29,17 @@ class UserService:
             raise NotFoundException("User with this email not found")
         return user
 
+    async def list_users(self, skip: int = 0, limit: int = 100) -> list[User]:
+        """List all users with pagination (Admin only)."""
+        result = await self.repository.db.execute(
+            select(User)
+            .options(selectinload(User.role))
+            .order_by(User.created_at.desc())
+            .offset(skip)
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
     async def update_user(self, user_id: int, user_update: UserUpdate) -> User:
         """
         Update user attributes. Handles password hashing and email conflicts.

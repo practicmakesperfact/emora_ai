@@ -32,6 +32,7 @@ def _get_chroma_client():
 def _get_embedding_function():
     """Return local Ollama embedding function using nomic-embed-text."""
     from chromadb.utils.embedding_functions import OllamaEmbeddingFunction
+    
     return OllamaEmbeddingFunction(
         url=f"{settings.OLLAMA_BASE_URL}/api/embeddings",
         model_name=settings.EMBEDDING_MODEL,
@@ -101,15 +102,40 @@ class RAGService:
             for i in range(len(chunks))
         ]
 
-        self._collection.upsert(
-            documents=chunks,
-            ids=ids,
-            metadatas=metadatas,
-        )
+        # Process in batches to avoid timeout with large documents
+        batch_size = 10  # Process 10 chunks at a time
+        total_chunks = len(chunks)
+        
+        for i in range(0, total_chunks, batch_size):
+            batch_end = min(i + batch_size, total_chunks)
+            batch_chunks = chunks[i:batch_end]
+            batch_ids = ids[i:batch_end]
+            batch_metadatas = metadatas[i:batch_end]
+            
+            try:
+                self._collection.upsert(
+                    documents=batch_chunks,
+                    ids=batch_ids,
+                    metadatas=batch_metadatas,
+                )
+                logger.info(
+                    "Batch indexed",
+                    doc_id=document_id,
+                    batch=f"{i+1}-{batch_end}/{total_chunks}",
+                )
+            except Exception as e:
+                logger.error(
+                    "Batch indexing failed",
+                    doc_id=document_id,
+                    batch=f"{i+1}-{batch_end}",
+                    error=str(e),
+                )
+                raise
+        
         logger.info(
-            "Document indexed in ChromaDB",
+            "Document fully indexed in ChromaDB",
             doc_id=document_id,
-            chunks=len(chunks),
+            total_chunks=len(chunks),
         )
         return len(chunks)
 

@@ -115,6 +115,26 @@ async def delete_my_account(
 # ─── Admin / Counselor Routes ─────────────────────────────────────────────────
 
 @router.get(
+    "",
+    response_model=list[UserOut],
+    status_code=status.HTTP_200_OK,
+    summary="List all users (Admin only)",
+    description="Fetch all users with pagination. Requires Admin role.",
+    dependencies=[Depends(require_admin)],
+)
+async def list_users(
+    skip: int = 0,
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db_session),
+) -> list[UserOut]:
+    """List all users (Admin only)."""
+    service = UserService(db)
+    users = await service.list_users(skip=skip, limit=limit)
+    logger.info("Users list fetched by admin", count=len(users))
+    return users
+
+
+@router.get(
     "/{user_id}",
     response_model=UserOut,
     status_code=status.HTTP_200_OK,

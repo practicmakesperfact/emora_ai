@@ -9,6 +9,14 @@ import apiClient from './client';
 import type { User, UserUpdate } from '@/types';
 
 export const usersApi = {
+  /** GET /users — Admin: list all users */
+  listUsers: async (skip: number = 0, limit: number = 100): Promise<User[]> => {
+    const res = await apiClient.get<User[]>('/users', {
+      params: { skip, limit },
+    });
+    return res.data;
+  },
+
   /** GET /users/me — Current user profile */
   getMe: async (): Promise<User> => {
     const res = await apiClient.get<User>('/users/me');
